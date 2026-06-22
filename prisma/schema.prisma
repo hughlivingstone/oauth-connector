@@ -1,0 +1,169 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ApiKeyStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum ConnectionStatus {
+  ACTIVE
+  RECONNECT_REQUIRED
+  REVOKED
+  DELETED
+}
+
+model Tenant {
+  id              String           @id @default(uuid()) @db.Uuid
+  name            String?
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  users           User[]
+  apiKeys         ApiKey[]
+  providerConfigs ProviderConfig[]
+  oauthStates     OAuthState[]
+  connections     Connection[]
+  tokenVersions   TokenVersion[]
+  auditEvents     AuditEvent[]
+
+  @@map("tenants")
+}
+
+model User {
+  id          String       @id @default(uuid()) @db.Uuid
+  tenantId    String       @map("tenant_id") @db.Uuid
+  externalId  String       @map("external_id")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  oauthStates OAuthState[]
+  connections Connection[]
+
+  @@unique([tenantId, externalId])
+  @@index([tenantId])
+  @@map("users")
+}
+
+model ApiKey {
+  id         String       @id @default(uuid()) @db.Uuid
+  tenantId   String       @map("tenant_id") @db.Uuid
+  name       String?
+  prefix     String       @unique
+  keyHash    String       @map("key_hash")
+  status     ApiKeyStatus @default(ACTIVE)
+  createdAt  DateTime     @default(now()) @map("created_at")
+  updatedAt  DateTime     @updatedAt @map("updated_at")
+  lastUsedAt DateTime?    @map("last_used_at")
+  revokedAt  DateTime?    @map("revoked_at")
+  tenant     Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("api_keys")
+}
+
+model ProviderConfig {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @map("tenant_id") @db.Uuid
+  providerKey String   @map("provider_key")
+  scopes      String[] @default([])
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, providerKey])
+  @@index([tenantId])
+  @@map("provider_configs")
+}
+
+model OAuthState {
+  id              String    @id @default(uuid()) @db.Uuid
+  tenantId        String    @map("tenant_id") @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  providerKey     String    @map("provider_key")
+  stateHash       String    @unique @map("state_hash")
+  codeVerifier    String    @map("code_verifier")
+  requestedScopes String[]  @default([]) @map("requested_scopes")
+  redirectAfter   String?   @map("redirect_after")
+  expiresAt       DateTime  @map("expires_at")
+  consumedAt      DateTime? @map("consumed_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, providerKey])
+  @@index([expiresAt])
+  @@map("oauth_states")
+}
+
+model Connection {
+  id                   String           @id @default(uuid()) @db.Uuid
+  tenantId             String           @map("tenant_id") @db.Uuid
+  userId               String           @map("user_id") @db.Uuid
+  providerKey          String           @map("provider_key")
+  providerAccountId    String?          @map("provider_account_id")
+  displayName          String?          @map("display_name")
+  grantedScopes        String[]         @default([]) @map("granted_scopes")
+  status               ConnectionStatus @default(ACTIVE)
+  scopeUpdateAvailable Boolean          @default(false) @map("scope_update_available")
+  expiresAt            DateTime?        @map("expires_at")
+  refreshAfter         DateTime?        @map("refresh_after")
+  lastRefreshAt        DateTime?        @map("last_refresh_at")
+  reconnectRequiredAt  DateTime?        @map("reconnect_required_at")
+  createdAt            DateTime         @default(now()) @map("created_at")
+  updatedAt            DateTime         @updatedAt @map("updated_at")
+  tenant               Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user                 User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenVersions        TokenVersion[]
+
+  @@unique([tenantId, userId, providerKey])
+  @@index([tenantId, providerKey])
+  @@index([status])
+  @@map("connections")
+}
+
+model TokenVersion {
+  id           String     @id @default(uuid()) @db.Uuid
+  tenantId     String     @map("tenant_id") @db.Uuid
+  connectionId String     @map("connection_id") @db.Uuid
+  providerKey  String     @map("provider_key")
+  version      Int
+  current      Boolean    @default(false)
+  algorithm    String
+  ciphertext   String
+  nonce        String
+  authTag      String     @map("auth_tag")
+  aad          String
+  expiresAt    DateTime?  @map("expires_at")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  tenant       Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  connection   Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@unique([connectionId, version])
+  @@index([tenantId, providerKey])
+  @@index([connectionId, current])
+  @@map("token_versions")
+}
+
+model AuditEvent {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String?  @map("tenant_id") @db.Uuid
+  actorType    String?  @map("actor_type")
+  actorId      String?  @map("actor_id")
+  eventType    String   @map("event_type")
+  connectionId String?  @map("connection_id") @db.Uuid
+  apiKeyId     String?  @map("api_key_id") @db.Uuid
+  metadata     Json     @default("{}")
+  createdAt    DateTime @default(now()) @map("created_at")
+  tenant       Tenant?  @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, eventType])
+  @@index([connectionId])
+  @@index([createdAt])
+  @@map("audit_events")
+}

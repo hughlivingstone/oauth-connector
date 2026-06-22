@@ -1,0 +1,1397 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Agent OAuth Token Vault Architecture</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f7f8fb;
+      --surface: #ffffff;
+      --surface-2: #eef3f7;
+      --ink: #18212f;
+      --muted: #5c6675;
+      --line: #d6dde8;
+      --accent: #0f766e;
+      --accent-2: #b45309;
+      --danger: #b42318;
+      --ok: #166534;
+      --code-bg: #111827;
+      --code-ink: #f9fafb;
+      --shadow: 0 14px 36px rgba(24, 33, 47, 0.08);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 15px/1.55 Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .page {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 36px 24px 64px;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 24px;
+      align-items: end;
+      padding: 20px 0 28px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    h1,
+    h2,
+    h3 {
+      margin: 0;
+      letter-spacing: 0;
+      line-height: 1.15;
+    }
+
+    h1 {
+      font-size: clamp(2rem, 4vw, 3.3rem);
+      max-width: 900px;
+    }
+
+    h2 {
+      font-size: 1.55rem;
+      margin-bottom: 14px;
+    }
+
+    h3 {
+      font-size: 1.05rem;
+      margin: 18px 0 8px;
+    }
+
+    p {
+      margin: 0 0 12px;
+    }
+
+    a {
+      color: var(--accent);
+    }
+
+    code {
+      padding: 0.12rem 0.32rem;
+      border-radius: 4px;
+      background: #e8eef5;
+      color: #142033;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      font-size: 0.9em;
+    }
+
+    .eyebrow {
+      margin-bottom: 10px;
+      color: var(--accent);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 0.78rem;
+    }
+
+    .lede {
+      max-width: 840px;
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: 1.04rem;
+    }
+
+    .meta {
+      display: grid;
+      gap: 8px;
+      min-width: 260px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .meta div {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 6px;
+    }
+
+    .section {
+      margin-top: 30px;
+      padding: 26px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+    }
+
+    .section > p {
+      max-width: 980px;
+      color: var(--muted);
+    }
+
+    .status {
+      margin-top: 22px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    .pill {
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--accent);
+      border-radius: 6px;
+      padding: 12px 14px;
+      background: #fbfcfe;
+    }
+
+    .pill strong {
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .pill span {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .diagram {
+      margin-top: 18px;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fbfcfe;
+      overflow-x: auto;
+    }
+
+    pre.mermaid {
+      min-width: 760px;
+      margin: 0;
+      background: transparent;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 18px;
+    }
+
+    .note {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #fbfcfe;
+      padding: 16px;
+    }
+
+    .note h3 {
+      margin-top: 0;
+    }
+
+    ul {
+      padding-left: 20px;
+      margin: 8px 0 0;
+    }
+
+    li + li {
+      margin-top: 6px;
+    }
+
+    table {
+      width: 100%;
+      margin-top: 16px;
+      border-collapse: collapse;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      font-size: 0.94rem;
+    }
+
+    th,
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--surface-2);
+      color: #243044;
+      font-weight: 700;
+    }
+
+    tr:last-child td {
+      border-bottom: 0;
+    }
+
+    .callout {
+      margin-top: 18px;
+      border-left: 4px solid var(--accent-2);
+      background: #fff8ed;
+      color: #4b2b05;
+      padding: 14px 16px;
+      border-radius: 6px;
+    }
+
+    .kbd {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: var(--code-bg);
+      color: var(--code-ink);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      font-size: 0.85rem;
+    }
+
+    @media (max-width: 860px) {
+      main {
+        padding: 24px 14px 44px;
+      }
+
+      .hero,
+      .status,
+      .grid {
+        grid-template-columns: 1fr;
+      }
+
+      .section {
+        padding: 18px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="hero">
+      <div>
+        <div class="eyebrow">Target architecture from PLAN.md</div>
+        <h1>Agent OAuth Token Vault and Broker</h1>
+        <p class="lede">
+          A self-hostable OAuth credential vault for AI agents. It stores OAuth tokens encrypted in Postgres,
+          refreshes them server-side, enforces tenant and agent policy, and exposes either short-lived token
+          leases or a safer proxy path where credentials never leave the vault.
+        </p>
+      </div>
+      <div class="meta" aria-label="Document metadata">
+        <div><span>Source</span><strong>PLAN.md</strong></div>
+        <div><span>Status</span><strong>Planned</strong></div>
+        <div><span>Generated</span><strong>2026-06-16</strong></div>
+        <div><span>Runtime</span><strong>NestJS, Postgres, Prisma, pg-boss</strong></div>
+      </div>
+    </div>
+
+    <div class="status" aria-label="Status summary">
+      <div class="pill">
+        <strong>Current repo state</strong>
+        <span>The repository currently contains the plan only. The diagrams below describe the intended implementation.</span>
+      </div>
+      <div class="pill">
+        <strong>MVP deployment</strong>
+        <span>One codebase, two runtime processes: public API service and private worker service.</span>
+      </div>
+      <div class="pill">
+        <strong>Security posture</strong>
+        <span>Refresh tokens stay server-side. KMS wraps data keys only; OAuth token payloads are encrypted locally.</span>
+      </div>
+    </div>
+
+    <div class="section" id="conceptual-overview">
+      <h2>1. System Context</h2>
+      <p>
+        The product sits between SaaS applications, agents, and OAuth providers. Applications use it to connect
+        users and register agent clients. Agents request grants, then either receive a short-lived access-token
+        lease or send provider requests through the broker proxy. Provider refresh tokens never leave trusted
+        server processes.
+      </p>
+      <div class="diagram">
+        <pre class="mermaid">
+flowchart LR
+  user["End user"]
+  app["SaaS app or agent framework"]
+  agent["AI agent runtime"]
+  sdk["Node SDK"]
+  mcp["MCP bridge"]
+  vault["OAuth Token Vault and Broker"]
+  provider["OAuth provider APIs: GitHub, Google, Slack, Microsoft Graph"]
+  admin["Operator or admin"]
+
+  user -->|"connect provider account"| app
+  app -->|"OAuth authorize, connection APIs"| vault
+  app --> sdk
+  sdk -->|"agent grants, broker APIs"| vault
+  agent -->|"HTTP agent APIs"| vault
+  agent -. optional .-> mcp
+  mcp -. safe broker tools .-> vault
+  vault -->|"authorization, token refresh, proxied API calls"| provider
+  admin -->|"policies, keys, audit search"| vault
+
+  classDef actor fill:#fef3c7,stroke:#b45309,color:#1f2937;
+  classDef system fill:#dcfce7,stroke:#166534,color:#102a18;
+  classDef external fill:#e0f2fe,stroke:#0369a1,color:#102a43;
+  class user,app,agent,admin actor;
+  class vault,sdk,mcp system;
+  class provider external;
+        </pre>
+      </div>
+    </div>
+
+    <div class="section" id="aws-deployment">
+      <h2>2. AWS Reference Deployment</h2>
+      <p>
+        The reference production deployment uses one container image and runs it as separate ECS services with
+        different commands. The API service is internet-facing through an ALB. The worker service has no public
+        ingress and handles pg-boss jobs, refresh, cleanup, and webhook delivery.
+      </p>
+      <div class="diagram">
+        <pre class="mermaid">
+flowchart TB
+  internet["Internet clients"]
+
+  subgraph publicEdge["Public edge"]
+    r53["Route 53"]
+    acm["ACM certificate"]
+    waf["AWS WAF"]
+    alb["Public Application Load Balancer"]
+  end
+
+  subgraph vpc["Private VPC"]
+    subgraph ecs["ECS cluster"]
+      api["ECS service: apps/api\nCommand: npm run start:api\nPublic ingress only via ALB"]
+      worker["ECS service: apps/worker\nCommand: npm run start:worker\nNo public ingress"]
+      migration["One-off migration task\nPrisma migrations and pg-boss schema setup"]
+    end
+
+    rds["RDS or Aurora Postgres\nApp tables, encrypted token records,\naudit_events, pg-boss tables"]
+    kms["AWS KMS\nWrap and unwrap data encryption keys only"]
+    secrets["Secrets Manager\nOAuth client secrets, database credentials,\napp secrets, static encryption keys if used"]
+    logs["CloudWatch Logs and Metrics"]
+    nat["NAT Gateway"]
+  end
+
+  providers["Provider OAuth APIs\nGitHub, Google, Slack, Microsoft Graph"]
+
+  internet --> r53 --> acm --> waf --> alb --> api
+  api --> rds
+  api --> kms
+  api --> secrets
+  api --> logs
+  api --> nat --> providers
+  worker --> rds
+  worker --> kms
+  worker --> secrets
+  worker --> logs
+  worker --> nat
+  migration --> rds
+  migration --> logs
+
+  classDef edge fill:#e0f2fe,stroke:#0369a1,color:#102a43;
+  classDef compute fill:#dcfce7,stroke:#166534,color:#102a18;
+  classDef data fill:#fef3c7,stroke:#b45309,color:#352103;
+  classDef security fill:#fee2e2,stroke:#b42318,color:#3a0a07;
+  classDef external fill:#f3e8ff,stroke:#7e22ce,color:#2d0b4e;
+  class r53,acm,waf,alb edge;
+  class api,worker,migration compute;
+  class rds,logs data;
+  class kms,secrets security;
+  class providers external;
+        </pre>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Component</th>
+            <th>Responsibility</th>
+            <th>Scaling signal</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>apps/api</code></td>
+            <td>NestJS HTTP API for OAuth, connections, agent grants, broker proxy, admin APIs, OpenAPI docs, and health checks.</td>
+            <td>CPU, memory, request count, latency, broker request pressure.</td>
+          </tr>
+          <tr>
+            <td><code>apps/worker</code></td>
+            <td>pg-boss workers for refresh, cleanup, reconnect handling, webhooks, and queue maintenance.</td>
+            <td>Queue depth, due refresh backlog, CPU, provider rate-limit headroom.</td>
+          </tr>
+          <tr>
+            <td>Migration task</td>
+            <td>Runs Prisma migrations and pg-boss schema setup during deployment.</td>
+            <td>One-off per deployment.</td>
+          </tr>
+          <tr>
+            <td>Postgres</td>
+            <td>Canonical state for tenants, users, connections, encrypted token versions, grants, policies, audit events, and jobs.</td>
+            <td>Connection count, IOPS, lock contention, pg-boss table churn, audit write volume.</td>
+          </tr>
+          <tr>
+            <td>AWS KMS</td>
+            <td>Production key provider. It only sees random data encryption keys, never OAuth token payloads.</td>
+            <td>Unwrap/wrap call rate, latency, cache hit rate, key rotation events.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="section" id="local-deployment">
+      <h2>3. Local and Self-Hosted Deployment Modes</h2>
+      <p>
+        The development path is intentionally Postgres-only: no Redis or cloud KMS required. Production can switch
+        the key provider to KMS without changing the higher-level vault and broker modules.
+      </p>
+      <div class="diagram">
+        <pre class="mermaid">
+flowchart LR
+  subgraph dev["Local developer machine"]
+    node["Node.js"]
+    apiDev["NestJS API process"]
+    workerDev["Worker process"]
+    compose["Docker Compose"]
+    pgDev["Postgres\nApp schema plus pg-boss schema"]
+    localKey["LocalKeyProvider\nKEY_PROVIDER=local"]
+    staticKey["StaticKeyProvider\nKEY_PROVIDER=static\nTOKEN_ENCRYPTION_KEY"]
+    mockProvider["Mock OAuth provider\nTests and demos"]
+  end
+
+  subgraph prodKey["Production key providers"]
+    aws["AWS KMS"]
+    azure["Azure Key Vault"]
+    gcp["GCP KMS later"]
+    vault["Vault Transit later"]
+  end
+
+  node --> apiDev
+  node --> workerDev
+  compose --> pgDev
+  apiDev --> pgDev
+  workerDev --> pgDev
+  apiDev --> localKey
+  workerDev --> localKey
+  apiDev -. self-hosted .-> staticKey
+  workerDev -. self-hosted .-> staticKey
+  apiDev -. tests .-> mockProvider
+  workerDev -. tests .-> mockProvider
+  apiDev -. production mode .-> aws
+  apiDev -. production mode .-> azure
+  apiDev -. future .-> gcp
+  apiDev -. future .-> vault
+
+  classDef local fill:#dcfce7,stroke:#166534,color:#102a18;
+  classDef data fill:#fef3c7,stroke:#b45309,color:#352103;
+  classDef key fill:#fee2e2,stroke:#b42318,color:#3a0a07;
+  classDef provider fill:#e0f2fe,stroke:#0369a1,color:#102a43;
+  class node,apiDev,workerDev,compose local;
+  class pgDev data;
+  class localKey,staticKey,aws,azure,gcp,vault key;
+  class mockProvider provider;
+        </pre>
+      </div>
+      <div class="grid">
+        <div class="note">
+          <h3>Development mode</h3>
+          <p>Uses <code>KEY_PROVIDER=local</code>. Suitable for local development, tests, examples, and provider contribution work. It should not be used for production.</p>
+        </div>
+        <div class="note">
+          <h3>Simple self-hosted mode</h3>
+          <p>Uses <code>KEY_PROVIDER=static</code> and <code>TOKEN_ENCRYPTION_KEY</code>. It avoids KMS latency and cost, but has weaker rotation and blast-radius properties.</p>
+        </div>
+        <div class="note">
+          <h3>Production KMS mode</h3>
+          <p>Uses <code>aws-kms</code>, <code>azure-key-vault</code>, and later <code>gcp-kms</code> or <code>vault-transit</code>. KMS wraps data keys only.</p>
+        </div>
+        <div class="note">
+          <h3>Queue choice</h3>
+          <p>pg-boss is the v1 queue on Postgres. BullMQ with Redis remains a future adapter if queue churn or throughput requires it.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="section" id="nestjs-architecture">
+      <h2>4. NestJS Module Architecture</h2>
+      <p>
+        The plan keeps the system as a modular NestJS monorepo first. The API and worker processes import the
+        same domain modules, but expose different entrypoints. This gives separate runtime scaling without
+        introducing distributed service boundaries before they are needed.
+      </p>
+      <div class="diagram">
+        <pre class="mermaid">
+flowchart TB
+  subgraph entry["Runtime entrypoints"]
+    apiMain["apps/api\nHTTP bootstrap"]
+    workerMain["apps/worker\nWorker bootstrap"]
+  end
+
+  subgraph shared["Shared NestJS foundation"]
+    appModule["AppModule"]
+    config["ConfigModule\nValidated env"]
+    prisma["PrismaModule\nPostgres access"]
+    queue["QueueModule\npg-boss client"]
+    observability["Observability\nLogging, redaction, metrics, health"]
+  end
+
+  subgraph edgeModules["HTTP and admin modules"]
+    authProviders["AuthProvidersModule\nAuthorize URL and OAuth callback"]
+    connections["ConnectionsModule\nUser-provider-account connections"]
+    grants["GrantsModule\nAgent clients and short-lived grants"]
+    broker["BrokerModule\nToken lease and proxy APIs"]
+    admin["AdminApiModule\nTenants, apps, providers, policies, keys, audit search"]
+    mcpModule["McpModule\nOptional safe broker tools"]
+  end
+
+  subgraph domainModules["Security and domain modules"]
+    tokenVault["TokenVaultModule\nEncrypted token persistence and versioning"]
+    refresh["RefreshModule\nScheduling, locking, retry, reconnect states"]
+    crypto["CryptoModule\nEnvelope encryption and key providers"]
+    policy["PolicyModule\nScope, tool, provider, tenant, risk checks"]
+    audit["AuditModule\nAppend-only event trail"]
+    webhooks["WebhooksModule\nRefresh failure and revoke events"]
+  end
+
+  subgraph packages["Reusable packages"]
+    pkgCrypto["packages/crypto\nAES-GCM, KMS abstraction"]
+    pkgProviders["packages/providers\nProvider registry and quirks"]
+    pkgPolicy["packages/policy\nPolicy helpers"]
+    sdkNode["packages/sdk-node\nApp and agent SDK"]
+    pkgMcp["packages/mcp-server\nMCP bridge"]
+  end
+
+  apiMain --> appModule
+  workerMain --> appModule
+  appModule --> config
+  appModule --> prisma
+  appModule --> queue
+  appModule --> observability
+  appModule --> authProviders
+  appModule --> connections
+  appModule --> grants
+  appModule --> broker
+  appModule --> admin
+  appModule -. optional .-> mcpModule
+  appModule --> tokenVault
+  appModule --> refresh
+  appModule --> crypto
+  appModule --> policy
+  appModule --> audit
+  appModule --> webhooks
+
+  authProviders --> pkgProviders
+  authProviders --> connections
+  connections --> tokenVault
+  tokenVault --> crypto
+  tokenVault --> audit
+  refresh --> tokenVault
+  refresh --> pkgProviders
+  refresh --> queue
+  refresh --> audit
+  refresh --> webhooks
+  grants --> policy
+  grants --> audit
+  broker --> grants
+  broker --> policy
+  broker --> tokenVault
+  broker --> refresh
+  broker --> audit
+  broker --> pkgProviders
+  admin --> policy
+  admin --> crypto
+  admin --> audit
+  mcpModule --> broker
+  crypto --> pkgCrypto
+  policy --> pkgPolicy
+  sdkNode --> broker
+  pkgMcp --> mcpModule
+
+  classDef entry fill:#e0f2fe,stroke:#0369a1,color:#102a43;
+  classDef base fill:#f1f5f9,stroke:#64748b,color:#111827;
+  classDef http fill:#dcfce7,stroke:#166534,color:#102a18;
+  classDef domain fill:#fef3c7,stroke:#b45309,color:#352103;
+  classDef pkg fill:#f3e8ff,stroke:#7e22ce,color:#2d0b4e;
+  class apiMain,workerMain entry;
+  class appModule,config,prisma,queue,observability base;
+  class authProviders,connections,grants,broker,admin,mcpModule http;
+  class tokenVault,refresh,crypto,policy,audit,webhooks domain;
+  class pkgCrypto,pkgProviders,pkgPolicy,sdkNode,pkgMcp pkg;
+        </pre>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Module</th>
+            <th>Owns</th>
+            <th>Should depend on</th>
+            <th>Should avoid</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>AuthProvidersModule</code></td>
+            <td>Provider definitions, authorize URL generation, OAuth callback handling.</td>
+            <td><code>ConnectionsModule</code>, <code>TokenVaultModule</code>, provider registry.</td>
+            <td>Direct token encryption logic; it should delegate storage to the vault.</td>
+          </tr>
+          <tr>
+            <td><code>ConnectionsModule</code></td>
+            <td>Tenant/user/provider connection records and lifecycle states.</td>
+            <td><code>TokenVaultModule</code>, <code>AuditModule</code>.</td>
+            <td>Provider HTTP quirks outside the provider package.</td>
+          </tr>
+          <tr>
+            <td><code>TokenVaultModule</code></td>
+            <td>Encrypted token payloads, token versions, decrypt-on-use, cache policy.</td>
+            <td><code>CryptoModule</code>, <code>AuditModule</code>, Prisma.</td>
+            <td>Policy decisions and provider action semantics.</td>
+          </tr>
+          <tr>
+            <td><code>RefreshModule</code></td>
+            <td>Refresh scheduling, row locks, retry, reconnect states, worker jobs.</td>
+            <td><code>TokenVaultModule</code>, provider registry, pg-boss, <code>AuditModule</code>.</td>
+            <td>Independent refresh code paths in broker or worker.</td>
+          </tr>
+          <tr>
+            <td><code>BrokerModule</code></td>
+            <td>Agent token leases, proxy execution, provider token injection.</td>
+            <td><code>GrantsModule</code>, <code>PolicyModule</code>, <code>TokenVaultModule</code>, <code>RefreshModule</code>.</td>
+            <td>Returning refresh tokens or bypassing audit writes.</td>
+          </tr>
+          <tr>
+            <td><code>PolicyModule</code></td>
+            <td>Tenant, provider, scope, tool, resource, risk, TTL, cache, and method checks.</td>
+            <td>Policy package, Prisma, audit for decisions.</td>
+            <td>Encrypting or fetching secrets.</td>
+          </tr>
+          <tr>
+            <td><code>AuditModule</code></td>
+            <td>Append-only event trail for secret decrypt, refresh, grants, broker use, policy decisions, and key events.</td>
+            <td>Prisma and redaction helpers.</td>
+            <td>Raw tokens, authorization codes, or full provider responses.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="section" id="api-shape">
+      <h2>5. API Surface and Internal Routing</h2>
+      <p>
+        The external API is split by audience: OAuth/connection management for applications, agent-facing broker
+        endpoints, and admin/security endpoints. Internal service methods should enforce the same policy and audit
+        requirements regardless of whether the caller is HTTP, worker, SDK, or MCP.
+      </p>
+      <div class="diagram">
+        <pre class="mermaid">
+flowchart LR
+  subgraph clients["Clients"]
+    appClient["Application backend"]
+    agentClient["Agent runtime"]
+    adminClient["Admin operator"]
+    sdkClient["Node SDK"]
+    mcpClient["MCP client"]
+  end
+
+  subgraph controllers["NestJS controllers"]
+    oauthRoutes["OAuth routes\nPOST /v1/oauth/:provider/authorize\nGET /v1/oauth/:provider/callback"]
+    connectionRoutes["Connection routes\nGET /v1/connections\nDELETE /v1/connections/:id\nPOST /v1/connections/:id/reconnect"]
+    grantRoutes["Grant routes\nPOST /v1/agent-grants\nGET /v1/agent-grants/:id\nPOST /v1/agent-grants/:id/revoke"]
+    brokerRoutes["Broker routes\nPOST /v1/broker/token\nPOST /v1/broker/proxy\nGET /v1/broker/tools"]
+    adminRoutes["Admin routes\nAudit, policies, KMS keys, webhooks"]
+  end
+
+  subgraph services["Domain services"]
+    authSvc["AuthProvidersService"]
+    connSvc["ConnectionsService"]
+    grantSvc["GrantsService"]
+    brokerSvc["BrokerService"]
+    policySvc["PolicyService"]
+    tokenSvc["TokenVaultService"]
+    refreshSvc["RefreshService"]
+    auditSvc["AuditService"]
+  end
+
+  appClient --> oauthRoutes
+  appClient --> connectionRoutes
+  sdkClient --> grantRoutes
+  sdkClient --> brokerRoutes
+  agentClient --> grantRoutes
+  agentClient --> brokerRoutes
+  mcpClient -. via mcp-server .-> brokerRoutes
+  adminClient --> adminRoutes
+
+  oauthRoutes --> authSvc
+  connectionRoutes --> connSvc
+  grantRoutes --> grantSvc
+  brokerRoutes --> brokerSvc
+  adminRoutes --> policySvc
+  adminRoutes --> auditSvc
+
+  authSvc --> connSvc
+  connSvc --> tokenSvc
+  grantSvc --> policySvc
+  grantSvc --> auditSvc
+  brokerSvc --> policySvc
+  brokerSvc --> grantSvc
+  brokerSvc --> refreshSvc
+  brokerSvc --> tokenSvc
+  brokerSvc --> auditSvc
+  refreshSvc --> tokenSvc
+  refreshSvc --> auditSvc
+  tokenSvc --> auditSvc
+
+  classDef client fill:#e0f2fe,stroke:#0369a1,color:#102a43;
+  classDef route fill:#dcfce7,stroke:#166534,color:#102a18;
+  classDef service fill:#fef3c7,stroke:#b45309,color:#352103;
+  class appClient,agentClient,adminClient,sdkClient,mcpClient client;
+  class oauthRoutes,connectionRoutes,grantRoutes,brokerRoutes,adminRoutes route;
+  class authSvc,connSvc,grantSvc,brokerSvc,policySvc,tokenSvc,refreshSvc,auditSvc service;
+        </pre>
+      </div>
+    </div>
+
+    <div class="section" id="data-model">
+      <h2>6. Data Model</h2>
+      <p>
+        Postgres is the canonical state store. It holds product data, token metadata, encrypted token payloads,
+        audit events, and pg-boss queue tables. Token payloads are encrypted before persistence; the database
+        should never contain raw OAuth access or refresh tokens.
+      </p>
+      <div class="diagram">
+        <pre class="mermaid">
+erDiagram
+  TENANTS ||--o{ USERS : contains
+  TENANTS ||--o{ OAUTH_APPS : owns
+  TENANTS ||--o{ CONNECTIONS : owns
+  TENANTS ||--o{ AGENT_CLIENTS : owns
+  TENANTS ||--o{ POLICIES : owns
+  TENANTS ||--o{ AUDIT_EVENTS : writes
+  TENANTS ||--o{ WEBHOOK_ENDPOINTS : owns
+  TENANTS ||--o{ KMS_KEYS : owns
+
+  USERS ||--o{ CONNECTIONS : authorizes
+  OAUTH_PROVIDERS ||--o{ CONNECTIONS : backs
+  OAUTH_APPS ||--o{ CONNECTIONS : initiates
+  CONNECTIONS ||--o{ TOKEN_SECRETS : protects
+  TOKEN_SECRETS ||--o{ TOKEN_VERSIONS : records
+  KMS_KEYS ||--o{ TOKEN_SECRETS : wraps
+  AGENT_CLIENTS ||--o{ AGENT_GRANTS : requests
+  CONNECTIONS ||--o{ AGENT_GRANTS : delegates
+  POLICIES ||--o{ AGENT_GRANTS : constrains
+
+  TENANTS {
+    uuid id PK
+    string slug
+    string name
+    datetime created_at
+  }
+  USERS {
+    uuid id PK
+    uuid tenant_id FK
+    string external_user_id
+    datetime created_at
+  }
+  OAUTH_APPS {
+    uuid id PK
+    uuid tenant_id FK
+    string provider_key
+    string client_id
+    string encrypted_client_secret_ref
+  }
+  OAUTH_PROVIDERS {
+    string provider_key PK
+    string authorization_url
+    string token_url
+    jsonb scope_mapping
+    jsonb refresh_behavior
+  }
+  CONNECTIONS {
+    uuid id PK
+    uuid tenant_id FK
+    uuid user_id FK
+    string provider_key FK
+    string provider_account_id
+    string status
+    datetime expires_at
+    datetime refresh_after
+    datetime last_refresh_at
+    datetime reconnect_required_at
+  }
+  TOKEN_SECRETS {
+    uuid id PK
+    uuid tenant_id FK
+    uuid connection_id FK
+    bytes ciphertext
+    bytes encrypted_data_key
+    string encryption_provider
+    string key_id
+    string algorithm
+    bytes nonce
+    bytes auth_tag
+    string aad
+    int version
+    datetime expires_at
+  }
+  TOKEN_VERSIONS {
+    uuid id PK
+    uuid token_secret_id FK
+    int version
+    string reason
+    datetime created_at
+  }
+  AGENT_CLIENTS {
+    uuid id PK
+    uuid tenant_id FK
+    string client_key
+    string auth_method
+    datetime created_at
+  }
+  AGENT_GRANTS {
+    uuid id PK
+    uuid agent_id FK
+    uuid tenant_id FK
+    uuid user_id FK
+    uuid connection_id FK
+    string provider_key
+    jsonb allowed_scopes
+    jsonb allowed_tools
+    jsonb allowed_http_methods
+    jsonb allowed_resource_patterns
+    int max_uses
+    int uses
+    datetime expires_at
+    datetime revoked_at
+  }
+  POLICIES {
+    uuid id PK
+    uuid tenant_id FK
+    string name
+    jsonb rules
+    datetime created_at
+  }
+  AUDIT_EVENTS {
+    uuid id PK
+    uuid tenant_id FK
+    string event_type
+    uuid actor_id
+    uuid connection_id
+    jsonb metadata
+    datetime created_at
+  }
+  WEBHOOK_ENDPOINTS {
+    uuid id PK
+    uuid tenant_id FK
+    string url
+    jsonb events
+    datetime created_at
+  }
+  KMS_KEYS {
+    uuid id PK
+    uuid tenant_id FK
+    string provider
+    string key_id
+    string status
+    datetime created_at
+  }
+        </pre>
+      </div>
+      <div class="callout">
+        <strong>Design implication:</strong> <code>connections.refresh_after</code> should be treated as the source of truth for refresh scheduling.
+        pg-boss jobs are executable work requests and can be rebuilt if workers restart or jobs are missed.
+      </div>
+    </div>
+
+    <div class="section" id="oauth-flow">
+      <h2>7. OAuth Connection Flow</h2>
+      <p>
+        The OAuth callback writes the connection and token records together. Token payloads are encrypted before
+        hitting Postgres, and the resulting connection gets a computed <code>refresh_after</code> value for the scheduler.
+      </p>
+      <div class="diagram">
+        <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor User
+  participant App as SaaS application
+  participant API as apps/api
+  participant Auth as AuthProvidersModule
+  participant Provider as OAuth provider
+  participant Connections as ConnectionsModule
+  participant Vault as TokenVaultModule
+  participant Crypto as CryptoModule
+  participant KMS as KeyProvider or KMS
+  participant DB as Postgres
+  participant Audit as AuditModule
+
+  User->>App: Start connect provider
+  App->>API: POST /v1/oauth/:provider/authorize
+  API->>Auth: Build authorization URL and state
+  Auth-->>App: Redirect URL
+  App-->>User: Redirect to provider
+  User->>Provider: Consent and authorize
+  Provider-->>API: GET /v1/oauth/:provider/callback with code
+  API->>Auth: Validate state and exchange code
+  Auth->>Provider: Token endpoint request
+  Provider-->>Auth: Access token, refresh token, expiry, scopes
+  Auth->>Connections: Upsert connection
+  Connections->>Vault: Store token payload
+  Vault->>Crypto: Encrypt token payload with AES-256-GCM
+  Crypto->>KMS: Wrap data encryption key
+  KMS-->>Crypto: Wrapped data key
+  Crypto-->>Vault: Ciphertext, nonce, auth tag, AAD, wrapped key
+  Vault->>DB: Insert token_secret and token_version
+  Connections->>DB: Set status active and refresh_after
+  Connections->>Audit: connection.created and token.encrypted
+  Audit->>DB: Append audit events
+  API-->>App: Connection ready
+        </pre>
+      </div>
+    </div>
+
+    <div class="section" id="broker-flow">
+      <h2>8. Agent Grant and Broker Proxy Flow</h2>
+      <p>
+        Proxy mode is the recommended default. The agent presents a short-lived grant and intended provider
+        request. The broker checks policy, refreshes if needed, injects the provider access token server-side,
+        and writes audit events for grant use, token decrypt, policy decision, and provider call metadata.
+      </p>
+      <div class="diagram">
+        <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  actor Agent
+  participant API as apps/api
+  participant Grants as GrantsModule
+  participant Policy as PolicyModule
+  participant Broker as BrokerModule
+  participant Refresh as RefreshModule
+  participant Vault as TokenVaultModule
+  participant Crypto as CryptoModule
+  participant Cache as Process local cache
+  participant Provider as Provider API
+  participant Audit as AuditModule
+
+  Agent->>API: POST /v1/agent-grants with requested action
+  API->>Grants: Authenticate agent and create grant request
+  Grants->>Policy: Check tenant, provider, scopes, tools, TTL, resource patterns
+  Policy-->>Grants: Allow with constraints
+  Grants->>Audit: agent_grant.created and policy.allowed
+  API-->>Agent: Short-lived grant
+
+  Agent->>API: POST /v1/broker/proxy with grant and intended request
+  API->>Broker: Validate request envelope
+  Broker->>Grants: Check grant expiry, max uses, provider, connection, revocation
+  Broker->>Policy: Check method, resource pattern, scope, cache policy, risk
+  Broker->>Refresh: Ensure token is fresh
+  Refresh->>Vault: Read latest token version
+  Vault->>Cache: Check token or data-key cache
+  alt cache hit
+    Cache-->>Vault: Decrypted access token or unwrapped data key
+  else cache miss
+    Vault->>Crypto: Decrypt token payload
+    Crypto-->>Vault: Access token
+  end
+  Refresh-->>Broker: Fresh access token available
+  Broker->>Provider: Send provider request with injected token
+  Provider-->>Broker: Provider response
+  Broker->>Audit: agent_grant.used, broker.proxy_request, token.decrypted
+  API-->>Agent: Provider response with safe headers and metadata
+        </pre>
+      </div>
+      <div class="callout">
+        Token lease mode follows the same checks, but returns a short-lived provider access token to the agent.
+        It is useful for agent frameworks that must call provider SDKs directly, but proxy mode keeps credentials inside the vault.
+      </div>
+    </div>
+
+    <div class="section" id="refresh-flow">
+      <h2>9. Refresh Scheduling and Race Protection</h2>
+      <p>
+        Refresh uses Postgres state plus pg-boss work execution. The scheduler scans due connections and enqueues
+        singleton jobs. Workers lock the connection row and re-check freshness before decrypting and refreshing.
+        Broker-triggered refresh should use the same service and locking path.
+      </p>
+      <div class="diagram">
+        <pre class="mermaid">
+sequenceDiagram
+  autonumber
+  participant Cron as pg-boss cron
+  participant Scheduler as RefreshScheduler
+  participant DB as Postgres
+  participant Queue as pg-boss queue
+  participant Worker as RefreshWorker
+  participant Refresh as RefreshService
+  participant Vault as TokenVaultModule
+  participant Provider as Provider token endpoint
+  participant Audit as AuditModule
+  participant Webhooks as WebhooksModule
+
+  Cron->>Scheduler: Every 30 to 60 seconds
+  Scheduler->>DB: Scan connections where refresh_after is due
+  Scheduler->>Queue: Enqueue refresh job with singleton key connection_id
+  Queue-->>Worker: Claim job
+  Worker->>Refresh: Refresh connection
+  Refresh->>DB: Lock connection row and re-check refresh_after
+  alt another path already refreshed
+    Refresh-->>Worker: No-op
+  else refresh required
+    Refresh->>Vault: Decrypt refresh token server-side
+    Vault-->>Refresh: Token payload
+    Refresh->>Provider: Refresh token request
+    alt provider returns new token
+      Provider-->>Refresh: New access token, optional refresh token, expiry
+      Refresh->>Vault: Write new encrypted token version
+      Refresh->>DB: Update refresh_after and status active
+      Refresh->>Audit: token.refreshed
+    else retryable failure
+      Provider-->>Refresh: Timeout or transient error
+      Refresh->>DB: status refresh_failed_retryable and future refresh_after
+      Refresh->>Audit: token.refresh_failed
+    else permanent failure
+      Provider-->>Refresh: invalid_grant or revoked refresh token
+      Refresh->>DB: status reconnect_required
+      Refresh->>Audit: token.refresh_failed
+      Refresh->>Webhooks: Emit reconnect required event
+    end
+  end
+        </pre>
+      </div>
+    </div>
+
+    <div class="section" id="encryption-flow">
+      <h2>10. Envelope Encryption and Cache Boundaries</h2>
+      <p>
+        The crypto boundary is deliberately narrow. OAuth token payloads are encrypted and decrypted inside trusted
+        server code. KMS or another key provider only wraps and unwraps random data encryption keys. A short-lived,
+        process-local cache can reduce KMS pressure on the broker path.
+      </p>
+      <div class="diagram">
+        <pre class="mermaid">
+flowchart TB
+  payload["OAuth token payload\naccess token, refresh token, expiry, scopes"]
+  dek["Random data encryption key\nper token secret or token version"]
+  aes["AES-256-GCM local encryption\nAAD binds tenant, connection, provider, token version"]
+  ciphertext["Stored ciphertext\nnonce, auth_tag, aad, algorithm"]
+  wrapped["encrypted_data_key"]
+  db["Postgres token_secrets"]
+
+  subgraph providers["Key providers"]
+    local["LocalKeyProvider\ndev only"]
+    static["StaticKeyProvider\nsimple self-hosted"]
+    aws["AwsKmsKeyProvider\nproduction"]
+    azure["AzureKeyVaultKeyProvider\nproduction"]
+  end
+
+  cache["Process-local cache\nTOKEN_CACHE_TTL_SECONDS=30-120\nNo persistence"]
+  broker["Broker and refresh paths"]
+
+  payload --> aes
+  dek --> aes
+  aes --> ciphertext
+  dek -->|"wrap key only"| local
+  dek -->|"wrap key only"| static
+  dek -->|"wrap key only"| aws
+  dek -->|"wrap key only"| azure
+  local --> wrapped
+  static --> wrapped
+  aws --> wrapped
+  azure --> wrapped
+  ciphertext --> db
+  wrapped --> db
+  db --> broker
+  broker --> cache
+  cache -->|"cache invalidated on token version change, revoke, or policy disable"| broker
+
+  classDef secret fill:#fee2e2,stroke:#b42318,color:#3a0a07;
+  classDef crypto fill:#fef3c7,stroke:#b45309,color:#352103;
+  classDef data fill:#e0f2fe,stroke:#0369a1,color:#102a43;
+  classDef runtime fill:#dcfce7,stroke:#166534,color:#102a18;
+  class payload,dek secret;
+  class aes,local,static,aws,azure crypto;
+  class ciphertext,wrapped,db data;
+  class cache,broker runtime;
+        </pre>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Operation</th>
+            <th>Crypto behavior</th>
+            <th>KMS involvement</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Token write</td>
+            <td>Generate data key, encrypt payload with AES-256-GCM, store ciphertext and metadata.</td>
+            <td>Wrap the data key.</td>
+          </tr>
+          <tr>
+            <td>Token read cache miss</td>
+            <td>Decrypt locally using unwrapped data key and AAD validation.</td>
+            <td>Unwrap the data key.</td>
+          </tr>
+          <tr>
+            <td>Token refresh</td>
+            <td>Decrypt existing token, call provider token endpoint, write a new encrypted token version.</td>
+            <td>Unwrap old data key and wrap a new data key.</td>
+          </tr>
+          <tr>
+            <td>Key rotation</td>
+            <td>First phase can leave token ciphertext unchanged.</td>
+            <td>Rewrap data keys from old KMS key to new KMS key.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="section" id="trust-boundaries">
+      <h2>11. Trust Boundaries and Secret Handling</h2>
+      <p>
+        The design has three important boundaries: the public API edge, the trusted server-side secret boundary,
+        and the provider boundary. Audit and redaction are cross-cutting requirements for every path that touches
+        credentials or delegated agent actions.
+      </p>
+      <div class="diagram">
+        <pre class="mermaid">
+flowchart LR
+  subgraph untrusted["Untrusted or semi-trusted callers"]
+    browser["User browser"]
+    app["Tenant application"]
+    agent["Agent runtime"]
+  end
+
+  subgraph edge["Public API edge"]
+    authn["Authentication guards\nTenant, user, agent"]
+    limits["Rate limits\nTenant and agent"]
+    validation["DTO validation\nRequest shape and resource patterns"]
+  end
+
+  subgraph trusted["Trusted vault boundary"]
+    policy["Policy checks\nAllow or deny with reason"]
+    broker["Broker execution"]
+    vault["TokenVault decrypt-on-use"]
+    refresh["Refresh service"]
+    audit["Audit event writer"]
+    redaction["Log redaction"]
+  end
+
+  subgraph storage["Private storage and key systems"]
+    pg["Postgres\nEncrypted token records and audit events"]
+    kms["KMS or key provider\nWrapped data keys"]
+    secrets["Secrets Manager\nApp and OAuth client secrets"]
+  end
+
+  provider["Provider APIs"]
+
+  browser --> authn
+  app --> authn
+  agent --> authn
+  authn --> limits --> validation --> policy
+  policy --> broker
+  policy --> audit
+  broker --> vault
+  broker --> refresh
+  vault --> pg
+  vault --> kms
+  refresh --> pg
+  refresh --> kms
+  broker --> provider
+  refresh --> provider
+  trusted --> redaction
+  secrets --> trusted
+
+  classDef caller fill:#e0f2fe,stroke:#0369a1,color:#102a43;
+  classDef edgeClass fill:#dcfce7,stroke:#166534,color:#102a18;
+  classDef trust fill:#fef3c7,stroke:#b45309,color:#352103;
+  classDef privateClass fill:#fee2e2,stroke:#b42318,color:#3a0a07;
+  classDef external fill:#f3e8ff,stroke:#7e22ce,color:#2d0b4e;
+  class browser,app,agent caller;
+  class authn,limits,validation edgeClass;
+  class policy,broker,vault,refresh,audit,redaction trust;
+  class pg,kms,secrets privateClass;
+  class provider external;
+        </pre>
+      </div>
+      <div class="grid">
+        <div class="note">
+          <h3>Never expose</h3>
+          <ul>
+            <li>Refresh tokens to agents.</li>
+            <li>Authorization codes in logs.</li>
+            <li>Raw tokens or full provider responses in audit metadata.</li>
+            <li>Long-lived master key material in Postgres.</li>
+          </ul>
+        </div>
+        <div class="note">
+          <h3>Always audit</h3>
+          <ul>
+            <li>Connection create, delete, revoke, and reconnect-required transitions.</li>
+            <li>Token encrypt, decrypt, refresh, and refresh failure.</li>
+            <li>Agent grant create, use, and revoke.</li>
+            <li>Broker token issuance and proxy requests.</li>
+            <li>Policy allow and deny decisions.</li>
+            <li>KMS key addition and rotation.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <div class="section" id="implementation-map">
+      <h2>12. Implementation Map</h2>
+      <p>
+        This is the likely repo layout from the plan. The API and worker can share the same modules and packages
+        while remaining separate runtime entrypoints.
+      </p>
+      <div class="diagram">
+        <pre class="mermaid">
+flowchart TB
+  root["Repository root"]
+  apps["apps"]
+  packages["packages"]
+  prisma["prisma"]
+  docs["docs"]
+  examples["examples"]
+  compose["docker-compose.yml"]
+
+  api["apps/api\nNestJS HTTP API"]
+  worker["apps/worker\nRefresh, cleanup, webhooks"]
+  cryptoPkg["packages/crypto\nKMS abstraction and envelope encryption"]
+  providersPkg["packages/providers\nOAuth provider registry"]
+  sdkPkg["packages/sdk-node\nNode SDK"]
+  mcpPkg["packages/mcp-server\nMCP bridge"]
+  policyPkg["packages/policy\nPolicy helpers"]
+  schema["prisma/schema.prisma\nCore tables"]
+  migrations["prisma/migrations\nSchema history"]
+  archDoc["docs/architecture.md"]
+  threat["docs/threat-model.md"]
+  security["docs/security.md"]
+  selfHosting["docs/self-hosting.md"]
+  githubExample["examples/github-agent"]
+  googleExample["examples/google-agent"]
+
+  root --> apps
+  root --> packages
+  root --> prisma
+  root --> docs
+  root --> examples
+  root --> compose
+  apps --> api
+  apps --> worker
+  packages --> cryptoPkg
+  packages --> providersPkg
+  packages --> sdkPkg
+  packages --> mcpPkg
+  packages --> policyPkg
+  prisma --> schema
+  prisma --> migrations
+  docs --> archDoc
+  docs --> threat
+  docs --> security
+  docs --> selfHosting
+  examples --> githubExample
+  examples --> googleExample
+
+  classDef rootClass fill:#f1f5f9,stroke:#64748b,color:#111827;
+  classDef app fill:#dcfce7,stroke:#166534,color:#102a18;
+  classDef pkg fill:#f3e8ff,stroke:#7e22ce,color:#2d0b4e;
+  classDef data fill:#fef3c7,stroke:#b45309,color:#352103;
+  classDef doc fill:#e0f2fe,stroke:#0369a1,color:#102a43;
+  class root,apps,packages,prisma,docs,examples,compose rootClass;
+  class api,worker app;
+  class cryptoPkg,providersPkg,sdkPkg,mcpPkg,policyPkg pkg;
+  class schema,migrations data;
+  class archDoc,threat,security,selfHosting,githubExample,googleExample doc;
+        </pre>
+      </div>
+    </div>
+
+    <div class="section" id="design-decisions">
+      <h2>13. Design Notes and Open Decisions</h2>
+      <div class="grid">
+        <div class="note">
+          <h3>Strong current choices</h3>
+          <ul>
+            <li>Keep API and worker as separate processes from the start, but not separate services or repos.</li>
+            <li>Make Postgres the canonical source for refresh state with <code>connections.refresh_after</code>.</li>
+            <li>Use one refresh service and row-locking path for scheduled and broker-triggered refresh.</li>
+            <li>Keep provider-specific behavior in a mostly declarative provider registry.</li>
+            <li>Make proxy mode the recommended default for agent access.</li>
+          </ul>
+        </div>
+        <div class="note">
+          <h3>Decisions to resolve before scaffolding</h3>
+          <ul>
+            <li>Whether token leases are enabled by default or opt-in behind tenant policy.</li>
+            <li>Whether agent grants are opaque database-backed tokens, signed JWTs, or both.</li>
+            <li>Whether the first policy model is JSON rules or an embedded engine such as OPA or Cedar later.</li>
+            <li>Which agent framework gets first-class examples first: OpenAI Agents SDK, LangChain, Mastra, Vercel AI SDK, or generic MCP clients.</li>
+            <li>What minimum audit metadata is required for useful investigations without storing sensitive provider payloads.</li>
+          </ul>
+        </div>
+        <div class="note">
+          <h3>Early test priorities</h3>
+          <ul>
+            <li>Provider conformance tests for authorization URL generation, token parsing, refresh behavior, expiry parsing, scope normalization, and redaction.</li>
+            <li>Race tests for concurrent broker-triggered and scheduled refresh attempts.</li>
+            <li>Encryption round-trip tests for every key provider and AAD mismatch failures.</li>
+            <li>Policy deny reason tests for scopes, tools, HTTP methods, resource patterns, TTL, cache settings, and revoked grants.</li>
+          </ul>
+        </div>
+        <div class="note">
+          <h3>Operational metrics to add early</h3>
+          <ul>
+            <li>Refresh due backlog, refresh success/failure counts, and reconnect-required transitions.</li>
+            <li>KMS wrap/unwrap latency and cache hit rate.</li>
+            <li>Broker proxy latency by provider and action type.</li>
+            <li>Policy allow/deny counts by tenant, agent, and provider.</li>
+            <li>pg-boss queue depth, job age, retry counts, and dead-letter counts.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs";
+
+    mermaid.initialize({
+      startOnLoad: true,
+      securityLevel: "strict",
+      theme: "base",
+      themeVariables: {
+        fontFamily: "Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif",
+        primaryColor: "#dcfce7",
+        primaryTextColor: "#102a18",
+        primaryBorderColor: "#166534",
+        lineColor: "#64748b",
+        secondaryColor: "#e0f2fe",
+        tertiaryColor: "#fef3c7",
+        noteBkgColor: "#fff8ed",
+        noteTextColor: "#352103",
+        actorBkg: "#e0f2fe",
+        actorBorder: "#0369a1",
+        actorTextColor: "#102a43",
+        signalColor: "#334155",
+        signalTextColor: "#334155",
+        sequenceNumberColor: "#ffffff"
+      },
+      flowchart: {
+        htmlLabels: false,
+        curve: "basis",
+        padding: 16
+      },
+      sequence: {
+        mirrorActors: false,
+        showSequenceNumbers: true
+      },
+      er: {
+        useMaxWidth: true
+      }
+    });
+  </script>
+</body>
+</html>

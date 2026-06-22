@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import {
+  MICROSOFT_SEND_MAIL_SCOPE,
+  evaluateBrokerTokenPolicy,
+  evaluateProxyPolicy,
+  stripCallerAuthHeaders
+} from "../src";
+
+const connection = {
+  id: "connection-1",
+  tenantId: "tenant-1",
+  providerKey: "microsoft",
+  status: "ACTIVE",
+  grantedScopes: [MICROSOFT_SEND_MAIL_SCOPE]
+};
+
+describe("broker token policy", () => {
+  it("allows matching tenant active connections with required scopes", () => {
+    expect(
+      evaluateBrokerTokenPolicy({
+        tenantId: "tenant-1",
+        connection,
+        providerKey: "microsoft",
+        requiredScopes: [MICROSOFT_SEND_MAIL_SCOPE]
+      })
+    ).toEqual({ allowed: true });
+  });
+
+  it("denies missing scopes and tenant mismatches", () => {
+    expect(
+      evaluateBrokerTokenPolicy({
+        tenantId: "tenant-2",
+        connection,
+        providerKey: "microsoft",
+        requiredScopes: [MICROSOFT_SEND_MAIL_SCOPE]
+      }).reason
+    ).toBe("tenant_mismatch");
+
+    expect(
+      evaluateBrokerTokenPolicy({
+        tenantId: "tenant-1",
+        connection: { ...connection, grantedScopes: [] },
+        providerKey: "microsoft",
+        requiredScopes: [MICROSOFT_SEND_MAIL_SCOPE]
+      }).reason
+    ).toBe(`missing_required_scope:${MICROSOFT_SEND_MAIL_SCOPE}`);
+  });
+});
+
+describe("proxy policy", () => {
+  it("only allows Microsoft Graph sendMail POST", () => {
+    expect(
+      evaluateProxyPolicy({
+        tenantId: "tenant-1",
+        connection,
+        method: "POST",
+        url: "https://graph.microsoft.com/v1.0/me/sendMail"
+      })
+    ).toEqual({ allowed: true });
+
+    expect(
+      evaluateProxyPolicy({
+        tenantId: "tenant-1",
+        connection,
+        method: "GET",
+        url: "https://graph.microsoft.com/v1.0/me/sendMail"
+      }).reason
+    ).toBe("proxy_method_not_allowed");
+
+    expect(
+      evaluateProxyPolicy({
+        tenantId: "tenant-1",
+        connection,
+        method: "POST",
+        url: "https://graph.microsoft.com/v1.0/me/messages"
+      }).reason
+    ).toBe("proxy_url_not_allowed");
+  });
+
+  it("strips caller supplied auth material", () => {
+    expect(
+      stripCallerAuthHeaders({
+        authorization: "Bearer caller",
+        cookie: "session=secret",
+        "content-type": "application/json"
+      })
+    ).toEqual({ "content-type": "application/json" });
+  });
+});

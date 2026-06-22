@@ -1,0 +1,89 @@
+import { NotFoundException } from "@nestjs/common";
+import { describe, expect, it, vi } from "vitest";
+import { ConnectionsService } from "../src/connections.service";
+
+describe("ConnectionsService", () => {
+  it("gets a connection owned by the authenticated tenant", async () => {
+    const { prisma, audit } = createConnectionsFixture();
+    const service = new ConnectionsService(prisma as any, audit as any);
+
+    await expect(
+      service.getConnection({ tenantId: "tenant-1", connectionId: "connection-1" })
+    ).resolves.toMatchObject({
+      id: "connection-1",
+      tenantId: "tenant-1",
+      userId: "user-1",
+      providerKey: "microsoft",
+      status: "ACTIVE"
+    });
+  });
+
+  it("does not return connections for another tenant", async () => {
+    const { prisma, audit } = createConnectionsFixture();
+    const service = new ConnectionsService(prisma as any, audit as any);
+
+    await expect(
+      service.getConnection({ tenantId: "tenant-2", connectionId: "connection-1" })
+    ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it("revokes a tenant-owned connection", async () => {
+    const { prisma, audit } = createConnectionsFixture();
+    const service = new ConnectionsService(prisma as any, audit as any);
+
+    const revoked = await service.revokeConnection({
+      tenantId: "tenant-1",
+      connectionId: "connection-1"
+    });
+
+    expect(revoked.status).toBe("REVOKED");
+    expect(prisma.connection.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "connection-1" },
+        data: { status: "REVOKED" }
+      })
+    );
+    expect(audit.write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "connection.revoked",
+        connectionId: "connection-1"
+      })
+    );
+  });
+});
+
+function createConnectionsFixture() {
+  const connection = {
+    id: "connection-1",
+    tenantId: "tenant-1",
+    user: { externalId: "user-1" },
+    providerKey: "microsoft",
+    providerAccountId: "provider-user-1",
+    displayName: "User One",
+    grantedScopes: ["https://graph.microsoft.com/User.Read"],
+    status: "ACTIVE",
+    scopeUpdateAvailable: false,
+    expiresAt: new Date("2026-06-18T12:00:00.000Z"),
+    refreshAfter: new Date("2026-06-18T11:55:00.000Z"),
+    createdAt: new Date("2026-06-18T10:00:00.000Z"),
+    updatedAt: new Date("2026-06-18T10:00:00.000Z")
+  };
+  const prisma = {
+    connection: {
+      findFirst: vi.fn(async ({ where }: any) => {
+        if (where.id === connection.id && where.tenantId === connection.tenantId) {
+          return connection;
+        }
+        return null;
+      }),
+      update: vi.fn(async ({ data }: any) => ({
+        ...connection,
+        ...data
+      }))
+    }
+  };
+  const audit = {
+    write: vi.fn(async () => undefined)
+  };
+  return { prisma, audit };
+}
