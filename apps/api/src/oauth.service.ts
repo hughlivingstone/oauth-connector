@@ -1,6 +1,13 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
+  AuditService,
+  MICROSOFT_CLIENT,
+  PrismaService,
+  TokenVaultService,
+  computeRefreshAfter
+} from "@oauth-vault/server";
+import {
   MICROSOFT_PROVIDER_KEY,
   MicrosoftOAuthClient,
   buildMicrosoftAuthorizationUrl,
@@ -9,11 +16,7 @@ import {
   resolveMicrosoftOAuthScopes,
 } from "@oauth-vault/providers";
 import { createHash, randomBytes } from "node:crypto";
-import { AuditService } from "./audit.service";
-import { MICROSOFT_CLIENT } from "./microsoft.provider";
-import { PrismaService } from "./prisma.service";
 import { ProviderConfigsService } from "./provider-configs.service";
-import { TokenVaultService } from "./token-vault.service";
 
 @Injectable()
 export class OAuthService {
@@ -261,10 +264,6 @@ export class OAuthService {
 
 export function hashOpaqueState(state: string): string {
   return createHash("sha256").update(state).digest("hex");
-}
-
-export function computeRefreshAfter(expiresAt: Date): Date {
-  return new Date(Math.max(Date.now(), expiresAt.getTime() - 5 * 60 * 1000));
 }
 
 function withOAuthResult(redirectAfter: string | null, result: "success" | "error") {

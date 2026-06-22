@@ -13,7 +13,14 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => (value && value.trim().length > 0 ? value : undefined)),
-  PORT: z.coerce.number().int().positive().default(3000)
+  PORT: z.coerce.number().int().positive().default(3000),
+  PG_BOSS_SCHEMA: z.string().min(1).default("pgboss"),
+  WORKER_SCAN_INTERVAL_SECONDS: z.coerce.number().int().positive().default(60),
+  WORKER_REFRESH_BATCH_SIZE: z.coerce.number().int().positive().default(100),
+  WORKER_REFRESH_CONCURRENCY: z.coerce.number().int().positive().default(5),
+  WORKER_REFRESH_MAX_ATTEMPTS: z.coerce.number().int().nonnegative().default(5),
+  WORKER_REFRESH_RETRY_BASE_SECONDS: z.coerce.number().int().nonnegative().default(60),
+  WORKER_REFRESH_RETRY_MAX_SECONDS: z.coerce.number().int().nonnegative().default(3600)
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

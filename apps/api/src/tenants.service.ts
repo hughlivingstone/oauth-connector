@@ -1,10 +1,9 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
+import { AuditService, PrismaService } from "@oauth-vault/server";
 import {
   DEFAULT_MICROSOFT_SCOPES,
   MICROSOFT_PROVIDER_KEY
 } from "@oauth-vault/providers";
-import { AuditService } from "./audit.service";
-import { PrismaService } from "./prisma.service";
 
 @Injectable()
 export class TenantsService {

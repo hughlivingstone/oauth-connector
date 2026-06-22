@@ -8,5 +8,13 @@
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
     "start:dev": "tsx src/main.ts"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/config": "^4.0.0",
+    "@nestjs/core": "^11.0.0",
+    "@oauth-vault/server": "0.1.0",
+    "@prisma/client": "^6.2.1",
+    "pg-boss": "^12.20.0"
   }
 }

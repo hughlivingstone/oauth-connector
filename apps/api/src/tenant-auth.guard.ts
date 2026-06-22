@@ -4,7 +4,7 @@ import {
   Injectable,
   UnauthorizedException
 } from "@nestjs/common";
-import { ApiKeysService, AuthenticatedApiKey } from "./api-keys.service";
+import { ApiKeysService, type AuthenticatedApiKey } from "./api-keys.service";
 
 export interface TenantAuthenticatedRequest {
   tenantAuth: AuthenticatedApiKey;

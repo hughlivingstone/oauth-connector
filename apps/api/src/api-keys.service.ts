@@ -1,7 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
+import { AuditService, PrismaService } from "@oauth-vault/server";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { AuditService } from "./audit.service";
-import { PrismaService } from "./prisma.service";
 
 export interface CreatedApiKey {
   id: string;

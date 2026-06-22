@@ -1,0 +1,18 @@
+{
+  "name": "@oauth-vault/server",
+  "version": "0.1.0",
+  "private": true,
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.0.0",
+    "@nestjs/config": "^4.0.0",
+    "@oauth-vault/crypto": "0.1.0",
+    "@oauth-vault/providers": "0.1.0",
+    "@prisma/client": "^6.2.1",
+    "zod": "^3.24.1"
+  }
+}

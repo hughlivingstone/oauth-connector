@@ -13,10 +13,8 @@ import {
   evaluateProxyPolicy,
   stripCallerAuthHeaders
 } from "@oauth-vault/policy";
-import { AuditService } from "./audit.service";
+import { AuditService, PrismaService, TokenRefreshService } from "@oauth-vault/server";
 import { AuthenticatedApiKey } from "./api-keys.service";
-import { PrismaService } from "./prisma.service";
-import { TokenRefreshService } from "./token-refresh.service";
 
 @Injectable()
 export class BrokerService {

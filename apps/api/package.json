@@ -17,6 +17,7 @@
     "@oauth-vault/crypto": "0.1.0",
     "@oauth-vault/policy": "0.1.0",
     "@oauth-vault/providers": "0.1.0",
+    "@oauth-vault/server": "0.1.0",
     "@prisma/client": "^6.2.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",

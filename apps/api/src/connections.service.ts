@@ -1,6 +1,5 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { AuditService } from "./audit.service";
-import { PrismaService } from "./prisma.service";
+import { AuditService, PrismaService } from "@oauth-vault/server";
 
 @Injectable()
 export class ConnectionsService {

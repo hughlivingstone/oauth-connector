@@ -14,6 +14,7 @@ enum ApiKeyStatus {
 
 enum ConnectionStatus {
   ACTIVE
+  REFRESH_FAILED_RETRYABLE
   RECONNECT_REQUIRED
   REVOKED
   DELETED
@@ -113,6 +114,7 @@ model Connection {
   scopeUpdateAvailable Boolean          @default(false) @map("scope_update_available")
   expiresAt            DateTime?        @map("expires_at")
   refreshAfter         DateTime?        @map("refresh_after")
+  refreshFailureCount  Int              @default(0) @map("refresh_failure_count")
   lastRefreshAt        DateTime?        @map("last_refresh_at")
   reconnectRequiredAt  DateTime?        @map("reconnect_required_at")
   createdAt            DateTime         @default(now()) @map("created_at")
