@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  Inject,
   Param,
   Put,
   UseGuards
@@ -18,7 +19,10 @@ import { ProviderConfigsService } from "./provider-configs.service";
 @Controller()
 @UseGuards(AdminGuard)
 export class AdminController {
-  constructor(private readonly providerConfigs: ProviderConfigsService) {}
+  constructor(
+    @Inject(ProviderConfigsService)
+    private readonly providerConfigs: ProviderConfigsService
+  ) {}
 
   @Get("/v1/admin/providers/microsoft/scopes")
   getMicrosoftScopes() {

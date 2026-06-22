@@ -1,10 +1,22 @@
-import { Controller, Delete, Get, Param, Query, Req, UseGuards } from "@nestjs/common";
+import {
+  Controller,
+  Delete,
+  Get,
+  Inject,
+  Param,
+  Query,
+  Req,
+  UseGuards
+} from "@nestjs/common";
 import { ConnectionsService } from "./connections.service";
 import { TenantAuthGuard, TenantAuthenticatedRequest } from "./tenant-auth.guard";
 
 @Controller()
 export class ConnectionsController {
-  constructor(private readonly connections: ConnectionsService) {}
+  constructor(
+    @Inject(ConnectionsService)
+    private readonly connections: ConnectionsService
+  ) {}
 
   @Get("/v1/connections")
   @UseGuards(TenantAuthGuard)

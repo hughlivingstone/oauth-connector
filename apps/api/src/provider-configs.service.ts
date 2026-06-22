@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { AuditService, PrismaService } from "@oauth-vault/server";
 import {
   DEFAULT_MICROSOFT_SCOPES,
@@ -9,7 +9,9 @@ import {
 @Injectable()
 export class ProviderConfigsService {
   constructor(
+    @Inject(PrismaService)
     private readonly prisma: PrismaService,
+    @Inject(AuditService)
     private readonly audit: AuditService
   ) {}
 

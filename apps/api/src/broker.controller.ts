@@ -1,10 +1,10 @@
-import { Body, Controller, Param, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Inject, Param, Post, Req, UseGuards } from "@nestjs/common";
 import { BrokerService } from "./broker.service";
 import { TenantAuthGuard, TenantAuthenticatedRequest } from "./tenant-auth.guard";
 
 @Controller()
 export class BrokerController {
-  constructor(private readonly broker: BrokerService) {}
+  constructor(@Inject(BrokerService) private readonly broker: BrokerService) {}
 
   @Post("/v1/connections/:connectionId/token")
   @UseGuards(TenantAuthGuard)

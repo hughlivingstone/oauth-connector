@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
   EncryptedTokenPayload,
@@ -18,8 +18,11 @@ export class TokenVaultService {
   private readonly key: Buffer;
 
   constructor(
+    @Inject(ConfigService)
     config: ConfigService,
+    @Inject(PrismaService)
     private readonly prisma: PrismaService,
+    @Inject(AuditService)
     private readonly audit: AuditService
   ) {
     this.key = normalizeAes256Key(config.get<string>("TOKEN_ENCRYPTION_KEY"));

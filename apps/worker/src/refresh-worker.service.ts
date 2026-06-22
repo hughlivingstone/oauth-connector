@@ -53,8 +53,11 @@ export class RefreshWorkerService implements OnModuleDestroy {
   private scanTimer?: NodeJS.Timeout;
 
   constructor(
+    @Inject(ConfigService)
     private readonly config: ConfigService,
+    @Inject(PrismaService)
     private readonly prisma: PrismaService,
+    @Inject(TokenRefreshService)
     private readonly refresh: TokenRefreshService,
     @Inject(PG_BOSS_FACTORY)
     private readonly bossFactory: PgBossFactory

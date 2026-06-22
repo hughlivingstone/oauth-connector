@@ -33,6 +33,7 @@ import { TenantsService } from "./tenants.service";
     ApiKeysService,
     TenantsService,
     ProviderConfigsService,
+    ConnectionsService,
     OAuthService,
     BrokerService
   ]

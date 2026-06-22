@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException
 } from "@nestjs/common";
@@ -19,8 +20,11 @@ import { AuthenticatedApiKey } from "./api-keys.service";
 @Injectable()
 export class BrokerService {
   constructor(
+    @Inject(PrismaService)
     private readonly prisma: PrismaService,
+    @Inject(TokenRefreshService)
     private readonly refresh: TokenRefreshService,
+    @Inject(AuditService)
     private readonly audit: AuditService
   ) {}
 

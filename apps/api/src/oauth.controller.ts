@@ -1,10 +1,20 @@
-import { Body, Controller, Get, Post, Query, Req, Res, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Post,
+  Query,
+  Req,
+  Res,
+  UseGuards
+} from "@nestjs/common";
 import { OAuthService } from "./oauth.service";
 import { TenantAuthGuard, TenantAuthenticatedRequest } from "./tenant-auth.guard";
 
 @Controller()
 export class OAuthController {
-  constructor(private readonly oauth: OAuthService) {}
+  constructor(@Inject(OAuthService) private readonly oauth: OAuthService) {}
 
   @Post("/v1/connections/authorize")
   @UseGuards(TenantAuthGuard)

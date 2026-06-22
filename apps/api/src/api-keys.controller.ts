@@ -1,10 +1,10 @@
-import { Body, Controller, Delete, Param, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Inject, Param, Post, UseGuards } from "@nestjs/common";
 import { AdminGuard } from "./admin.guard";
 import { ApiKeysService } from "./api-keys.service";
 
 @Controller()
 export class ApiKeysController {
-  constructor(private readonly apiKeys: ApiKeysService) {}
+  constructor(@Inject(ApiKeysService) private readonly apiKeys: ApiKeysService) {}
 
   @Post("/v1/tenants/:tenantId/api-keys")
   @UseGuards(AdminGuard)

@@ -21,10 +21,15 @@ import { ProviderConfigsService } from "./provider-configs.service";
 @Injectable()
 export class OAuthService {
   constructor(
+    @Inject(ConfigService)
     private readonly config: ConfigService,
+    @Inject(PrismaService)
     private readonly prisma: PrismaService,
+    @Inject(ProviderConfigsService)
     private readonly providerConfigs: ProviderConfigsService,
+    @Inject(TokenVaultService)
     private readonly tokenVault: TokenVaultService,
+    @Inject(AuditService)
     private readonly audit: AuditService,
     @Inject(MICROSOFT_CLIENT)
     private readonly microsoft: MicrosoftOAuthClient

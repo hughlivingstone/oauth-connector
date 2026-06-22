@@ -35,9 +35,13 @@ export class MissingRefreshTokenError extends Error {
 @Injectable()
 export class TokenRefreshService {
   constructor(
+    @Inject(ConfigService)
     private readonly config: ConfigService,
+    @Inject(PrismaService)
     private readonly prisma: PrismaService,
+    @Inject(TokenVaultService)
     private readonly tokenVault: TokenVaultService,
+    @Inject(AuditService)
     private readonly audit: AuditService,
     @Inject(MICROSOFT_CLIENT)
     private readonly microsoft: MicrosoftOAuthClient

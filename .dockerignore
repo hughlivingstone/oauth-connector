@@ -1,0 +1,11 @@
+.git
+.env
+.env.local
+node_modules
+**/dist
+coverage
+*.log
+.DS_Store
+npm-debug.log*
+Dockerfile
+architecture-diagrams.html
