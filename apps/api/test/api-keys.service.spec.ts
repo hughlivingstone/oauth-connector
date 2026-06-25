@@ -50,6 +50,44 @@ describe("ApiKeysService", () => {
       service.revokeApiKey({ apiKeyId: "api-key-1", tenantId: "tenant-2" })
     ).rejects.toBeInstanceOf(NotFoundException);
   });
+
+  it("lists API key metadata without hashes or raw secrets", async () => {
+    const { prisma, audit } = createApiKeyFixture();
+    const service = new ApiKeysService(prisma as any, audit as any);
+    await service.createApiKey({ tenantId: "tenant-1", name: "dashboard" });
+
+    const result = await service.listApiKeys({ tenantId: "tenant-1" });
+
+    expect(result.apiKeys).toEqual([
+      expect.objectContaining({
+        id: "api-key-1",
+        tenantId: "tenant-1",
+        name: "dashboard",
+        prefix: expect.any(String),
+        status: "ACTIVE"
+      })
+    ]);
+    expect(result.apiKeys[0]).not.toHaveProperty("apiKey");
+    expect(result.apiKeys[0]).not.toHaveProperty("keyHash");
+    expect(prisma.apiKey.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: "tenant-1" },
+        select: expect.not.objectContaining({
+          keyHash: true
+        }),
+        orderBy: { createdAt: "desc" }
+      })
+    );
+  });
+
+  it("does not list API keys for a missing tenant", async () => {
+    const { prisma, audit } = createApiKeyFixture();
+    const service = new ApiKeysService(prisma as any, audit as any);
+
+    await expect(service.listApiKeys({ tenantId: "missing" })).rejects.toBeInstanceOf(
+      NotFoundException
+    );
+  });
 });
 
 function createApiKeyFixture() {
@@ -65,11 +103,18 @@ function createApiKeyFixture() {
         const created = {
           id: `api-key-${records.length + 1}`,
           status: "ACTIVE",
+          createdAt: new Date("2026-06-18T10:00:00.000Z"),
+          updatedAt: new Date("2026-06-18T10:00:00.000Z"),
+          lastUsedAt: null,
+          revokedAt: null,
           ...data
         };
         records.push(created);
         return created;
       }),
+      findMany: vi.fn(async ({ where }: any) =>
+        records.filter((record) => record.tenantId === where.tenantId)
+      ),
       findUnique: vi.fn(async ({ where }: any) => {
         if (where.prefix) {
           return records.find((record) => record.prefix === where.prefix) ?? null;

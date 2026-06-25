@@ -1,5 +1,32 @@
 import { z } from "zod";
 
+const optionalTrimmedString = z
+  .string()
+  .optional()
+  .transform((value) => {
+    const trimmed = value?.trim();
+    return trimmed && trimmed.length > 0 ? trimmed : undefined;
+  });
+
+const booleanFromEnv = z
+  .union([z.boolean(), z.string()])
+  .optional()
+  .transform((value) => {
+    if (typeof value === "boolean") {
+      return value;
+    }
+    if (typeof value === "string") {
+      const normalized = value.trim().toLowerCase();
+      if (normalized === "true") {
+        return true;
+      }
+      if (normalized === "false" || normalized.length === 0) {
+        return false;
+      }
+    }
+    return false;
+  });
+
 const envSchema = z.object({
   DATABASE_URL: z
     .string()
@@ -7,6 +34,12 @@ const envSchema = z.object({
     .default("postgresql://postgres:postgres@localhost:5432/oauth_vault?schema=public"),
   PUBLIC_API_URL: z.string().url().default("http://localhost:3000"),
   ADMIN_API_KEY: z.string().min(1).default("dev-admin-key-change-me"),
+  ADMIN_DEFAULT_EMAIL: optionalTrimmedString,
+  ADMIN_DEFAULT_PASSWORD: optionalTrimmedString,
+  ADMIN_SESSION_TTL_HOURS: z.coerce.number().int().positive().default(168),
+  ADMIN_INVITE_TTL_HOURS: z.coerce.number().int().positive().default(168),
+  ADMIN_COOKIE_NAME: z.string().min(1).default("oauth_vault_admin"),
+  ADMIN_COOKIE_SECURE: booleanFromEnv.default(false),
   MICROSOFT_CLIENT_ID: z.string().min(1).default("local-client-id"),
   MICROSOFT_CLIENT_SECRET: z.string().min(1).default("local-client-secret"),
   TOKEN_ENCRYPTION_KEY: z

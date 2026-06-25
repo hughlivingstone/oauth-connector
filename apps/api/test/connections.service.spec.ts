@@ -19,6 +19,42 @@ describe("ConnectionsService", () => {
     });
   });
 
+  it("lists tenant connections for dashboard views", async () => {
+    const { prisma, audit } = createConnectionsFixture();
+    const service = new ConnectionsService(prisma as any, audit as any);
+
+    await expect(
+      service.listConnections({
+        tenantId: "tenant-1",
+        userId: "user-1",
+        providerKey: "microsoft"
+      })
+    ).resolves.toEqual({
+      connections: [
+        expect.objectContaining({
+          id: "connection-1",
+          tenantId: "tenant-1",
+          userId: "user-1",
+          providerKey: "microsoft"
+        })
+      ]
+    });
+    expect(prisma.connection.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          tenantId: "tenant-1",
+          providerKey: "microsoft",
+          user: {
+            externalId: "user-1"
+          }
+        },
+        include: { user: true },
+        orderBy: { createdAt: "desc" }
+      })
+    );
+  });
+
+
   it("exposes reconnect-required timestamps in connection responses", async () => {
     const reconnectRequiredAt = new Date("2026-06-18T11:00:00.000Z");
     const { prisma, audit } = createConnectionsFixture({
@@ -89,6 +125,16 @@ function createConnectionsFixture(connectionOverrides: Record<string, unknown> =
   };
   const prisma = {
     connection: {
+      findMany: vi.fn(async ({ where }: any) => {
+        if (
+          where.tenantId === connection.tenantId &&
+          (!where.providerKey || where.providerKey === connection.providerKey) &&
+          (!where.user || where.user.externalId === connection.user.externalId)
+        ) {
+          return [connection];
+        }
+        return [];
+      }),
       findFirst: vi.fn(async ({ where }: any) => {
         if (where.id === connection.id && where.tenantId === connection.tenantId) {
           return connection;

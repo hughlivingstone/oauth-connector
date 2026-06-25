@@ -46,6 +46,55 @@ export class TenantsService {
     };
   }
 
+  async listTenants() {
+    const tenants = await this.prisma.tenant.findMany({
+      include: {
+        _count: {
+          select: {
+            apiKeys: true,
+            connections: true
+          }
+        }
+      },
+      orderBy: {
+        createdAt: "desc"
+      }
+    });
+
+    return {
+      tenants: tenants.map(formatTenantSummary)
+    };
+  }
+
+  async getTenant(input: { tenantId: string }) {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: input.tenantId },
+      include: {
+        providerConfigs: {
+          orderBy: { providerKey: "asc" }
+        },
+        _count: {
+          select: {
+            apiKeys: true,
+            connections: true
+          }
+        }
+      }
+    });
+    if (!tenant) {
+      throw new NotFoundException("Tenant not found");
+    }
+
+    return {
+      ...formatTenantSummary(tenant),
+      providerConfigs: tenant.providerConfigs.map((config) => ({
+        tenantId: config.tenantId,
+        providerKey: config.providerKey,
+        scopes: config.scopes
+      }))
+    };
+  }
+
   async requireTenant(tenantId: string) {
     const tenant = await this.prisma.tenant.findUnique({ where: { id: tenantId } });
     if (!tenant) {
@@ -53,4 +102,24 @@ export class TenantsService {
     }
     return tenant;
   }
+}
+
+function formatTenantSummary(tenant: {
+  id: string;
+  name: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+  _count: {
+    apiKeys: number;
+    connections: number;
+  };
+}) {
+  return {
+    id: tenant.id,
+    name: tenant.name,
+    apiKeyCount: tenant._count.apiKeys,
+    connectionCount: tenant._count.connections,
+    createdAt: tenant.createdAt,
+    updatedAt: tenant.updatedAt
+  };
 }

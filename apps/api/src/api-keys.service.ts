@@ -1,6 +1,7 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { AuditService, PrismaService } from "@oauth-vault/server";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import type { AdminAuditActor } from "./admin-auth.types";
 
 export interface CreatedApiKey {
   id: string;
@@ -24,7 +25,11 @@ export class ApiKeysService {
     private readonly audit: AuditService
   ) {}
 
-  async createApiKey(input: { tenantId: string; name?: string }): Promise<CreatedApiKey> {
+  async createApiKey(input: {
+    tenantId: string;
+    name?: string;
+    actor?: AdminAuditActor;
+  }): Promise<CreatedApiKey> {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: input.tenantId }
     });
@@ -46,8 +51,7 @@ export class ApiKeysService {
 
     await this.audit.write({
       tenantId: input.tenantId,
-      actorType: "tenant",
-      actorId: input.tenantId,
+      ...auditActor(input.actor, input.tenantId),
       eventType: "api_key.created",
       apiKeyId: created.id,
       metadata: { prefix }
@@ -58,6 +62,47 @@ export class ApiKeysService {
       tenantId: created.tenantId,
       prefix,
       apiKey
+    };
+  }
+
+  async listApiKeys(input: { tenantId: string }) {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: input.tenantId }
+    });
+    if (!tenant) {
+      throw new NotFoundException("Tenant not found");
+    }
+
+    const apiKeys = await this.prisma.apiKey.findMany({
+      where: { tenantId: input.tenantId },
+      select: {
+        id: true,
+        tenantId: true,
+        name: true,
+        prefix: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+        lastUsedAt: true,
+        revokedAt: true
+      },
+      orderBy: {
+        createdAt: "desc"
+      }
+    });
+
+    return {
+      apiKeys: apiKeys.map((apiKey) => ({
+        id: apiKey.id,
+        tenantId: apiKey.tenantId,
+        name: apiKey.name,
+        prefix: apiKey.prefix,
+        status: apiKey.status,
+        createdAt: apiKey.createdAt,
+        updatedAt: apiKey.updatedAt,
+        lastUsedAt: apiKey.lastUsedAt,
+        revokedAt: apiKey.revokedAt
+      }))
     };
   }
 
@@ -98,7 +143,11 @@ export class ApiKeysService {
     };
   }
 
-  async revokeApiKey(input: { apiKeyId: string; tenantId?: string }): Promise<void> {
+  async revokeApiKey(input: {
+    apiKeyId: string;
+    tenantId?: string;
+    actor?: AdminAuditActor;
+  }): Promise<void> {
     const apiKey = await this.prisma.apiKey.findUnique({
       where: { id: input.apiKeyId }
     });
@@ -115,13 +164,25 @@ export class ApiKeysService {
     });
     await this.audit.write({
       tenantId: apiKey.tenantId,
-      actorType: "tenant",
-      actorId: apiKey.tenantId,
+      ...auditActor(input.actor, apiKey.tenantId),
       eventType: "api_key.revoked",
       apiKeyId: apiKey.id,
       metadata: { prefix: apiKey.prefix }
     });
   }
+}
+
+function auditActor(actor: AdminAuditActor | undefined, tenantId: string) {
+  if (actor) {
+    return {
+      actorType: actor.actorType,
+      actorId: actor.actorId
+    };
+  }
+  return {
+    actorType: "tenant",
+    actorId: tenantId
+  };
 }
 
 export function hashApiKey(rawKey: string): string {

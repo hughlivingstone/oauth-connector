@@ -1,5 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ServerCoreModule, type AppEnv } from "@oauth-vault/server";
+import { AdminAuthController } from "./admin-auth.controller";
+import { AdminAuthService } from "./admin-auth.service";
 import { AdminController } from "./admin.controller";
 import { AdminGuard } from "./admin.guard";
 import { ApiKeysController } from "./api-keys.controller";
@@ -22,6 +24,7 @@ import { TenantsService } from "./tenants.service";
     HealthController,
     TenantsController,
     ApiKeysController,
+    AdminAuthController,
     AdminController,
     OAuthController,
     ConnectionsController,
@@ -29,6 +32,7 @@ import { TenantsService } from "./tenants.service";
   ],
   providers: [
     AdminGuard,
+    AdminAuthService,
     TenantAuthGuard,
     ApiKeysService,
     TenantsService,

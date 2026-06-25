@@ -3,6 +3,8 @@ import { Module, type INestApplication } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
 import { afterEach, describe, expect, it } from "vitest";
+import { AdminAuthController } from "../src/admin-auth.controller";
+import { AdminAuthService } from "../src/admin-auth.service";
 import { AdminController } from "../src/admin.controller";
 import { AdminGuard } from "../src/admin.guard";
 import { ApiKeysController } from "../src/api-keys.controller";
@@ -14,6 +16,7 @@ import { ConnectionsService } from "../src/connections.service";
 import { HealthController } from "../src/health.controller";
 import {
   ADMIN_API_KEY_SECURITY,
+  ADMIN_SESSION_COOKIE_SECURITY,
   createOpenApiDocument,
   TENANT_API_KEY_SECURITY,
   setupOpenApi
@@ -30,6 +33,7 @@ import { TenantsService } from "../src/tenants.service";
     HealthController,
     TenantsController,
     ApiKeysController,
+    AdminAuthController,
     AdminController,
     OAuthController,
     ConnectionsController,
@@ -38,6 +42,7 @@ import { TenantsService } from "../src/tenants.service";
   providers: [
     { provide: TenantsService, useValue: {} },
     { provide: ApiKeysService, useValue: {} },
+    { provide: AdminAuthService, useValue: {} },
     { provide: ProviderConfigsService, useValue: {} },
     { provide: OAuthService, useValue: {} },
     { provide: ConnectionsService, useValue: {} },
@@ -57,7 +62,7 @@ describe("OpenAPI docs", () => {
     app = undefined;
   });
 
-  it("generates key routes with tenant and admin API-key auth schemes", async () => {
+  it("generates key routes with tenant and admin auth schemes", async () => {
     app = await createTestApp();
     const document = createOpenApiDocument(app);
 
@@ -70,12 +75,32 @@ describe("OpenAPI docs", () => {
       in: "header",
       name: "x-admin-key"
     });
+    expect(
+      document.components?.securitySchemes?.[ADMIN_SESSION_COOKIE_SECURITY]
+    ).toMatchObject({
+      type: "apiKey",
+      in: "cookie",
+      name: "oauth_vault_admin"
+    });
 
     expect(Object.keys(document.paths)).toEqual(
       expect.arrayContaining([
         "/health",
         "/v1/tenants",
         "/v1/tenants/{tenantId}/api-keys",
+        "/v1/admin/auth/login",
+        "/v1/admin/auth/logout",
+        "/v1/admin/auth/me",
+        "/v1/admin/users",
+        "/v1/admin/users/{id}/disable",
+        "/v1/admin/users/{id}/role",
+        "/v1/admin/invites",
+        "/v1/admin/invites/{id}",
+        "/v1/admin/invites/{token}/accept",
+        "/v1/admin/tenants",
+        "/v1/admin/tenants/{tenantId}",
+        "/v1/admin/tenants/{tenantId}/api-keys",
+        "/v1/admin/tenants/{tenantId}/connections",
         "/v1/admin/providers/microsoft/scopes",
         "/v1/admin/tenants/{tenantId}/provider-configs/microsoft",
         "/v1/connections/authorize",
@@ -99,10 +124,26 @@ describe("OpenAPI docs", () => {
     expect(document.paths["/v1/tenants/{tenantId}/api-keys"]?.post?.security).toContainEqual({
       [ADMIN_API_KEY_SECURITY]: []
     });
+    expect(document.paths["/v1/admin/tenants"]?.get?.security).toContainEqual({
+      [ADMIN_API_KEY_SECURITY]: []
+    });
+    expect(document.paths["/v1/admin/tenants"]?.get?.security).toContainEqual({
+      [ADMIN_SESSION_COOKIE_SECURITY]: []
+    });
+    expect(
+      document.paths["/v1/admin/tenants/{tenantId}/api-keys"]?.get?.security
+    ).toContainEqual({
+      [ADMIN_API_KEY_SECURITY]: []
+    });
     expect(document.paths["/v1/tenants"]?.post?.security).toBeUndefined();
 
     expect(document.components?.schemas).toHaveProperty("AuthorizeConnectionRequestDto");
     expect(document.components?.schemas).toHaveProperty("ConnectionResponseDto");
+    expect(document.components?.schemas).toHaveProperty("ListTenantsResponseDto");
+    expect(document.components?.schemas).toHaveProperty("ApiKeyMetadataResponseDto");
+    expect(document.components?.schemas).toHaveProperty("AdminLoginRequestDto");
+    expect(document.components?.schemas).toHaveProperty("AdminUserResponseDto");
+    expect(document.components?.schemas).toHaveProperty("CreateAdminInviteResponseDto");
     expect(document.components?.schemas).toHaveProperty("IssueTokenRequestDto");
     expect(document.components?.schemas).toHaveProperty("ProxyRequestDto");
   });

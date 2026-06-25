@@ -49,11 +49,49 @@ curl http://localhost:3000/v1/connections \
 ```
 
 In the OpenAPI spec this is represented by the `tenantApiKey` HTTP bearer
-scheme. Admin/bootstrap routes that are guarded by `AdminGuard` use the
-`adminApiKey` API key scheme in the `x-admin-key` header. The current
-`POST /v1/tenants` endpoint remains an unauthenticated bootstrap endpoint in
-this prototype; deployments should gate or disable it if public tenant creation
-is not intended.
+scheme. Dashboard admin routes prefer the `adminSessionCookie` HttpOnly cookie
+created by `POST /v1/admin/auth/login`; the `adminApiKey` scheme in the
+`x-admin-key` header remains available as an automation/bootstrap fallback. The
+current `POST /v1/tenants` endpoint remains an unauthenticated bootstrap
+endpoint in this prototype; deployments should gate or disable it if public
+tenant creation is not intended.
+
+## Admin Dashboard Auth
+
+The backend exposes local OSS admin auth for a first dashboard:
+
+```text
+POST /v1/admin/auth/login
+POST /v1/admin/auth/logout
+GET /v1/admin/auth/me
+GET /v1/admin/users
+POST /v1/admin/users/:id/disable
+PATCH /v1/admin/users/:id/role
+POST /v1/admin/invites
+GET /v1/admin/invites
+DELETE /v1/admin/invites/:id
+POST /v1/admin/invites/:token/accept
+GET /v1/admin/tenants
+GET /v1/admin/tenants/:tenantId
+GET /v1/admin/tenants/:tenantId/api-keys
+GET /v1/admin/tenants/:tenantId/connections
+```
+
+On first login, if no admin users exist and `ADMIN_DEFAULT_EMAIL` plus
+`ADMIN_DEFAULT_PASSWORD` are set, the API creates an `ADMIN` user from those env
+values. Successful login creates an opaque session token, stores only its hash,
+and sets an HttpOnly cookie named by `ADMIN_COOKIE_NAME`.
+
+Invite links are created by an existing `ADMIN` user with a selected role:
+`ADMIN`, `EDITOR`, or `VIEWER`. No email is sent in this pass. The create
+response returns the raw token and `inviteLink` once; only a hash is stored.
+Invite links are single-use and expire after `ADMIN_INVITE_TTL_HOURS`, default
+168 hours.
+
+For local development, keep `ADMIN_COOKIE_SECURE=false` when serving over
+HTTP. In production, set `ADMIN_COOKIE_SECURE=true` and put the dashboard behind
+normal infrastructure controls such as SSO, VPN, private networking, or an
+internal load balancer until SSO lands.
 
 ## Deployable Unit
 
@@ -83,6 +121,12 @@ npx prisma migrate deploy
 DATABASE_URL
 PUBLIC_API_URL
 ADMIN_API_KEY
+ADMIN_DEFAULT_EMAIL
+ADMIN_DEFAULT_PASSWORD
+ADMIN_SESSION_TTL_HOURS
+ADMIN_INVITE_TTL_HOURS
+ADMIN_COOKIE_NAME
+ADMIN_COOKIE_SECURE
 MICROSOFT_CLIENT_ID
 MICROSOFT_CLIENT_SECRET
 TOKEN_ENCRYPTION_KEY

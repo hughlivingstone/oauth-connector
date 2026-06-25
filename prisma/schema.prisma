@@ -20,6 +20,17 @@ enum ConnectionStatus {
   DELETED
 }
 
+enum AdminRole {
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+enum AdminUserStatus {
+  ACTIVE
+  DISABLED
+}
+
 model Tenant {
   id              String           @id @default(uuid()) @db.Uuid
   name            String?
@@ -150,6 +161,58 @@ model TokenVersion {
   @@index([tenantId, providerKey])
   @@index([connectionId, current])
   @@map("token_versions")
+}
+
+model AdminUser {
+  id              String          @id @default(uuid()) @db.Uuid
+  email           String          @unique
+  name            String
+  passwordHash    String          @map("password_hash")
+  role            AdminRole       @default(VIEWER)
+  status          AdminUserStatus @default(ACTIVE)
+  lastLoginAt     DateTime?       @map("last_login_at")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+  sessions        AdminSession[]
+  createdInvites  AdminInvite[]   @relation("AdminInviteCreatedBy")
+  acceptedInvites AdminInvite[]   @relation("AdminInviteAcceptedBy")
+
+  @@map("admin_users")
+}
+
+model AdminSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  tokenHash   String    @unique @map("token_hash")
+  adminUserId String    @map("admin_user_id") @db.Uuid
+  expiresAt   DateTime  @map("expires_at")
+  revokedAt   DateTime? @map("revoked_at")
+  userAgent   String?   @map("user_agent")
+  ipAddress   String?   @map("ip_address")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  adminUser   AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId])
+  @@index([expiresAt])
+  @@map("admin_sessions")
+}
+
+model AdminInvite {
+  id                    String     @id @default(uuid()) @db.Uuid
+  tokenHash             String     @unique @map("token_hash")
+  role                  AdminRole
+  createdByAdminUserId  String?    @map("created_by_admin_user_id") @db.Uuid
+  acceptedByAdminUserId String?    @map("accepted_by_admin_user_id") @db.Uuid
+  expiresAt             DateTime   @map("expires_at")
+  acceptedAt            DateTime?  @map("accepted_at")
+  revokedAt             DateTime?  @map("revoked_at")
+  createdAt             DateTime   @default(now()) @map("created_at")
+  createdBy             AdminUser? @relation("AdminInviteCreatedBy", fields: [createdByAdminUserId], references: [id], onDelete: SetNull)
+  acceptedBy            AdminUser? @relation("AdminInviteAcceptedBy", fields: [acceptedByAdminUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdByAdminUserId])
+  @@index([acceptedByAdminUserId])
+  @@index([expiresAt])
+  @@map("admin_invites")
 }
 
 model AuditEvent {

@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { AuditService, OAuthProviderRegistry, PrismaService } from "@oauth-vault/server";
 import { MICROSOFT_PROVIDER_KEY } from "@oauth-vault/providers";
+import type { AdminAuditActor } from "./admin-auth.types";
 
 @Injectable()
 export class ProviderConfigsService {
@@ -36,11 +37,16 @@ export class ProviderConfigsService {
     });
   }
 
-  async updateMicrosoftConfig(input: { tenantId: string; scopes: string[] }) {
+  async updateMicrosoftConfig(input: {
+    tenantId: string;
+    scopes: string[];
+    actor?: AdminAuditActor;
+  }) {
     return this.updateProviderConfig({
       tenantId: input.tenantId,
       providerKey: MICROSOFT_PROVIDER_KEY,
-      scopes: input.scopes
+      scopes: input.scopes,
+      actor: input.actor
     });
   }
 
@@ -48,6 +54,7 @@ export class ProviderConfigsService {
     tenantId: string;
     providerKey: string;
     scopes: string[];
+    actor?: AdminAuditActor;
   }) {
     await this.requireTenant(input.tenantId);
     const provider = this.providers.getOrThrow(input.providerKey);
@@ -100,7 +107,7 @@ export class ProviderConfigsService {
 
     await this.audit.write({
       tenantId: input.tenantId,
-      actorType: "admin",
+      ...auditActor(input.actor),
       eventType: "provider_config.updated",
       metadata: {
         providerKey: provider.key,
@@ -113,7 +120,7 @@ export class ProviderConfigsService {
     if (markedConnections > 0) {
       await this.audit.write({
         tenantId: input.tenantId,
-        actorType: "admin",
+        ...auditActor(input.actor),
         eventType: "connection.scope_update_available",
         metadata: {
           providerKey: provider.key,
@@ -132,4 +139,16 @@ export class ProviderConfigsService {
       throw new NotFoundException("Tenant not found");
     }
   }
+}
+
+function auditActor(actor: AdminAuditActor | undefined) {
+  if (actor) {
+    return {
+      actorType: actor.actorType,
+      actorId: actor.actorId
+    };
+  }
+  return {
+    actorType: "admin_key"
+  };
 }

@@ -1,4 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import {
+  ADMIN_INVITE_STATUSES,
+  ADMIN_ROLES,
+  ADMIN_USER_STATUSES
+} from "./admin-auth.types";
 
 export const CONNECTION_STATUSES = [
   "ACTIVE",
@@ -7,6 +12,156 @@ export const CONNECTION_STATUSES = [
   "REVOKED",
   "DELETED"
 ] as const;
+
+export const API_KEY_STATUSES = ["ACTIVE", "REVOKED"] as const;
+
+export class AdminLoginRequestDto {
+  @ApiProperty({ example: "admin@example.com" })
+  email!: string;
+
+  @ApiProperty({ example: "correct horse battery staple" })
+  password!: string;
+}
+
+export class AdminUserResponseDto {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ example: "admin@example.com" })
+  email!: string;
+
+  @ApiProperty({ example: "Admin User" })
+  name!: string;
+
+  @ApiProperty({ enum: ADMIN_ROLES, example: "ADMIN" })
+  role!: string;
+
+  @ApiProperty({ enum: ADMIN_USER_STATUSES, example: "ACTIVE" })
+  status!: string;
+
+  @ApiProperty({ type: String, format: "date-time", nullable: true })
+  lastLoginAt!: string | null;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  createdAt!: string;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  updatedAt!: string;
+}
+
+export class AdminLoginResponseDto {
+  @ApiProperty({ type: AdminUserResponseDto })
+  user!: AdminUserResponseDto;
+}
+
+export class AdminLogoutResponseDto {
+  @ApiProperty({ example: true })
+  loggedOut!: boolean;
+}
+
+export class CurrentAdminSessionResponseDto {
+  @ApiProperty({ enum: ["session", "admin_key"], example: "session" })
+  authType!: string;
+
+  @ApiProperty({ enum: ADMIN_ROLES, example: "ADMIN" })
+  role!: string;
+
+  @ApiProperty({ type: AdminUserResponseDto, nullable: true })
+  user!: AdminUserResponseDto | null;
+}
+
+export class ListAdminUsersResponseDto {
+  @ApiProperty({ type: [AdminUserResponseDto] })
+  users!: AdminUserResponseDto[];
+}
+
+export class DisableAdminUserResponseDto {
+  @ApiProperty({ example: true })
+  disabled!: boolean;
+
+  @ApiProperty({ type: AdminUserResponseDto })
+  user!: AdminUserResponseDto;
+}
+
+export class UpdateAdminUserRoleRequestDto {
+  @ApiProperty({ enum: ADMIN_ROLES, example: "EDITOR" })
+  role!: string;
+}
+
+export class CreateAdminInviteRequestDto {
+  @ApiProperty({ enum: ADMIN_ROLES, example: "EDITOR" })
+  role!: string;
+}
+
+export class AdminInviteResponseDto {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ enum: ADMIN_ROLES, example: "EDITOR" })
+  role!: string;
+
+  @ApiProperty({ enum: ADMIN_INVITE_STATUSES, example: "ACTIVE" })
+  status!: string;
+
+  @ApiProperty({ format: "uuid", nullable: true })
+  createdByAdminUserId!: string | null;
+
+  @ApiProperty({ format: "uuid", nullable: true })
+  acceptedByAdminUserId!: string | null;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  expiresAt!: string;
+
+  @ApiProperty({ type: String, format: "date-time", nullable: true })
+  acceptedAt!: string | null;
+
+  @ApiProperty({ type: String, format: "date-time", nullable: true })
+  revokedAt!: string | null;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  createdAt!: string;
+}
+
+export class CreateAdminInviteResponseDto {
+  @ApiProperty({ type: AdminInviteResponseDto })
+  invite!: AdminInviteResponseDto;
+
+  @ApiProperty({
+    example: "xqV7lGwl5mLK7u3aZ-w16DshKzi2CE3D_6l1kq6mF6U",
+    description: "Returned once at invite creation. Only a hash is stored."
+  })
+  token!: string;
+
+  @ApiProperty({
+    example:
+      "http://localhost:3000/v1/admin/invites/xqV7lGwl5mLK7u3aZ-w16DshKzi2CE3D_6l1kq6mF6U/accept"
+  })
+  inviteLink!: string;
+}
+
+export class ListAdminInvitesResponseDto {
+  @ApiProperty({ type: [AdminInviteResponseDto] })
+  invites!: AdminInviteResponseDto[];
+}
+
+export class RevokeAdminInviteResponseDto {
+  @ApiProperty({ example: true })
+  revoked!: boolean;
+
+  @ApiProperty({ type: AdminInviteResponseDto })
+  invite!: AdminInviteResponseDto;
+}
+
+export class AcceptAdminInviteRequestDto {
+  @ApiProperty({ example: "new.admin@example.com" })
+  email!: string;
+
+  @ApiProperty({ example: "New Admin" })
+  name!: string;
+
+  @ApiProperty({ example: "correct horse battery staple" })
+  password!: string;
+}
 
 export class HealthResponseDto {
   @ApiProperty({ example: true })
@@ -38,6 +193,36 @@ export class TenantResponseDto {
   createdAt!: string;
 }
 
+export class TenantSummaryResponseDto {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiPropertyOptional({ nullable: true, example: "Acme Inc." })
+  name?: string | null;
+
+  @ApiProperty({ example: 2 })
+  apiKeyCount!: number;
+
+  @ApiProperty({ example: 12 })
+  connectionCount!: number;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  createdAt!: string;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  updatedAt!: string;
+}
+
+export class ListTenantsResponseDto {
+  @ApiProperty({ type: [TenantSummaryResponseDto] })
+  tenants!: TenantSummaryResponseDto[];
+}
+
+export class TenantDetailResponseDto extends TenantSummaryResponseDto {
+  @ApiProperty({ type: () => [ProviderConfigResponseDto] })
+  providerConfigs!: ProviderConfigResponseDto[];
+}
+
 export class CreateApiKeyRequestDto {
   @ApiPropertyOptional({ example: "Production broker key" })
   name?: string;
@@ -63,6 +248,40 @@ export class CreatedApiKeyResponseDto {
 export class RevokeApiKeyResponseDto {
   @ApiProperty({ example: true })
   revoked!: boolean;
+}
+
+export class ApiKeyMetadataResponseDto {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ format: "uuid" })
+  tenantId!: string;
+
+  @ApiPropertyOptional({ nullable: true, example: "Production broker key" })
+  name!: string | null;
+
+  @ApiProperty({ example: "abCDef123_-x" })
+  prefix!: string;
+
+  @ApiProperty({ enum: API_KEY_STATUSES, example: "ACTIVE" })
+  status!: string;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  createdAt!: string;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  updatedAt!: string;
+
+  @ApiProperty({ type: String, format: "date-time", nullable: true })
+  lastUsedAt!: string | null;
+
+  @ApiProperty({ type: String, format: "date-time", nullable: true })
+  revokedAt!: string | null;
+}
+
+export class ListApiKeysResponseDto {
+  @ApiProperty({ type: [ApiKeyMetadataResponseDto] })
+  apiKeys!: ApiKeyMetadataResponseDto[];
 }
 
 export class ProviderScopesResponseDto {
