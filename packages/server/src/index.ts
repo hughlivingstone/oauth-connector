@@ -1,6 +1,7 @@
 export * from "./audit.service";
 export * from "./config";
 export * from "./microsoft.provider";
+export * from "./oauth-provider.registry";
 export * from "./prisma.service";
 export * from "./refresh-schedule";
 export * from "./server-core.module";

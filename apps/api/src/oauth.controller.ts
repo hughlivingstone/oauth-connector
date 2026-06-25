@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Inject,
+  Param,
   Post,
   Query,
   Req,
@@ -32,6 +33,23 @@ export class OAuthController {
       providerKey: body.providerKey,
       userId: body.userId,
       redirectAfter: body.redirectAfter
+    });
+  }
+
+  @Post("/v1/connections/:connectionId/reconnect")
+  @UseGuards(TenantAuthGuard)
+  async reconnect(
+    @Req() request: TenantAuthenticatedRequest,
+    @Param("connectionId") connectionId: string,
+    @Body()
+    body: {
+      redirectAfter?: string;
+    }
+  ) {
+    return this.oauth.startReconnect({
+      tenantId: request.tenantAuth.tenantId,
+      connectionId,
+      redirectAfter: body?.redirectAfter
     });
   }
 

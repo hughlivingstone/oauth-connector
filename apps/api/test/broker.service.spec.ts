@@ -28,7 +28,7 @@ describe("BrokerService", () => {
       connectionId: "connection-1",
       grantedScopes: [MICROSOFT_SEND_MAIL_SCOPE]
     });
-    expect(refresh.ensureFreshMicrosoftToken).toHaveBeenCalledWith("connection-1");
+    expect(refresh.ensureFreshToken).toHaveBeenCalledWith("connection-1");
   });
 
   it("denies token requests for wrong tenants or missing required scopes", async () => {
@@ -125,7 +125,7 @@ function createBrokerFixture(connectionOverrides: Record<string, unknown> = {}) 
     }
   };
   const refresh = {
-    ensureFreshMicrosoftToken: vi.fn(async () => ({
+    ensureFreshToken: vi.fn(async () => ({
       accessToken: "fresh-access-token",
       expiresAt: new Date("2026-06-17T12:00:00.000Z"),
       tokenVersion: {
@@ -137,9 +137,15 @@ function createBrokerFixture(connectionOverrides: Record<string, unknown> = {}) 
   const audit = {
     write: vi.fn(async () => undefined)
   };
+  const providers = {
+    get: vi.fn((providerKey: string) =>
+      providerKey === "microsoft" ? { key: providerKey } : undefined
+    )
+  };
   return {
-    service: new BrokerService(prisma as any, refresh as any, audit as any),
+    service: new BrokerService(prisma as any, refresh as any, audit as any, providers as any),
     refresh,
-    audit
+    audit,
+    providers
   };
 }

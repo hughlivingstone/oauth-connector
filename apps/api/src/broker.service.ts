@@ -14,7 +14,12 @@ import {
   evaluateProxyPolicy,
   stripCallerAuthHeaders
 } from "@oauth-vault/policy";
-import { AuditService, PrismaService, TokenRefreshService } from "@oauth-vault/server";
+import {
+  AuditService,
+  OAuthProviderRegistry,
+  PrismaService,
+  TokenRefreshService
+} from "@oauth-vault/server";
 import { AuthenticatedApiKey } from "./api-keys.service";
 
 @Injectable()
@@ -25,7 +30,9 @@ export class BrokerService {
     @Inject(TokenRefreshService)
     private readonly refresh: TokenRefreshService,
     @Inject(AuditService)
-    private readonly audit: AuditService
+    private readonly audit: AuditService,
+    @Inject(OAuthProviderRegistry)
+    private readonly providers: OAuthProviderRegistry
   ) {}
 
   async issueToken(
@@ -45,18 +52,23 @@ export class BrokerService {
     const connection = await this.prisma.connection.findUnique({
       where: { id: connectionId }
     });
+    const provider = connection ? this.providers.get(connection.providerKey) : undefined;
     const policy = evaluateBrokerTokenPolicy({
       tenantId: auth.tenantId,
       connection,
-      providerKey: MICROSOFT_PROVIDER_KEY,
+      providerKey: connection?.providerKey ?? "",
       requiredScopes: body.requiredScopes
     });
     if (!policy.allowed) {
       await this.auditDenied(auth, connection?.id, policy.reason);
       throw new ForbiddenException(policy.reason);
     }
+    if (!provider) {
+      await this.auditDenied(auth, connection?.id, "unsupported_provider");
+      throw new ForbiddenException("unsupported_provider");
+    }
 
-    const token = await this.refresh.ensureFreshMicrosoftToken(connectionId);
+    const token = await this.refresh.ensureFreshToken(connectionId);
     await this.audit.write({
       tenantId: auth.tenantId,
       actorType: "api_key",
@@ -65,7 +77,7 @@ export class BrokerService {
       connectionId,
       apiKeyId: auth.apiKeyId,
       metadata: {
-        providerKey: MICROSOFT_PROVIDER_KEY,
+        providerKey: provider?.key ?? connection?.providerKey ?? MICROSOFT_PROVIDER_KEY,
         requiredScopes: body.requiredScopes,
         tokenVersion: token.tokenVersion.version
       }
@@ -107,7 +119,7 @@ export class BrokerService {
       throw new ForbiddenException(policy.reason);
     }
 
-    const token = await this.refresh.ensureFreshMicrosoftToken(connectionId);
+    const token = await this.refresh.ensureFreshToken(connectionId);
     const headers = stripCallerAuthHeaders(body.headers);
     headers.authorization = `Bearer ${token.accessToken}`;
     if (!hasHeader(headers, "content-type")) {
@@ -129,7 +141,7 @@ export class BrokerService {
       connectionId,
       apiKeyId: auth.apiKeyId,
       metadata: {
-        providerKey: MICROSOFT_PROVIDER_KEY,
+        providerKey: connection?.providerKey ?? MICROSOFT_PROVIDER_KEY,
         method: body.method.toUpperCase(),
         url: MICROSOFT_GRAPH_ORIGIN + "/v1.0/me/sendMail",
         responseStatus: response.status

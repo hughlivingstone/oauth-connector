@@ -1,14 +1,12 @@
 import { ForbiddenException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import {
-  MICROSOFT_PROVIDER_KEY,
-  MicrosoftOAuthClient,
-  MicrosoftOAuthError,
-  resolveMicrosoftGrantedScopes
-} from "@oauth-vault/providers";
 import { TokenVersion } from "@prisma/client";
 import { AuditService } from "./audit.service";
-import { MICROSOFT_CLIENT } from "./microsoft.provider";
+import {
+  OAuthProvider,
+  OAuthProviderRegistry,
+  ProviderRefreshFailureAction
+} from "./oauth-provider.registry";
 import { PrismaService } from "./prisma.service";
 import {
   computeRefreshAfter,
@@ -20,10 +18,12 @@ import { TokenVaultService } from "./token-vault.service";
 export const RETRYABLE_REFRESH_STATUS = "REFRESH_FAILED_RETRYABLE";
 export type RefreshActorType = "broker" | "worker";
 
-export interface EnsureFreshMicrosoftTokenOptions {
+export interface EnsureFreshTokenOptions {
   forceRefresh?: boolean;
   actorType?: RefreshActorType;
 }
+
+export type EnsureFreshMicrosoftTokenOptions = EnsureFreshTokenOptions;
 
 export class MissingRefreshTokenError extends Error {
   constructor() {
@@ -43,13 +43,13 @@ export class TokenRefreshService {
     private readonly tokenVault: TokenVaultService,
     @Inject(AuditService)
     private readonly audit: AuditService,
-    @Inject(MICROSOFT_CLIENT)
-    private readonly microsoft: MicrosoftOAuthClient
+    @Inject(OAuthProviderRegistry)
+    private readonly providers: OAuthProviderRegistry
   ) {}
 
-  async ensureFreshMicrosoftToken(
+  async ensureFreshToken(
     connectionId: string,
-    options: EnsureFreshMicrosoftTokenOptions = {}
+    options: EnsureFreshTokenOptions = {}
   ): Promise<{
     accessToken: string;
     expiresAt?: Date;
@@ -69,9 +69,10 @@ export class TokenRefreshService {
           if (!connection) {
             throw new NotFoundException("Connection not found");
           }
+          const provider = this.providers.get(connection.providerKey);
           if (
             !["ACTIVE", RETRYABLE_REFRESH_STATUS].includes(connection.status) ||
-            connection.providerKey !== MICROSOFT_PROVIDER_KEY
+            !provider
           ) {
             throw new ForbiddenException("Connection cannot be refreshed");
           }
@@ -102,11 +103,11 @@ export class TokenRefreshService {
             throw new MissingRefreshTokenError();
           }
 
-          const token = await this.microsoft.refresh({
+          const token = await provider.refresh({
             refreshToken: payload.refreshToken,
             scopes: connection.grantedScopes
           });
-          const grantedScopes = resolveMicrosoftGrantedScopes(
+          const grantedScopes = provider.resolveGrantedScopes(
             token.scope,
             connection.grantedScopes
           );
@@ -181,10 +182,17 @@ export class TokenRefreshService {
     } catch (error) {
       if (decryptedVersion) {
         await this.auditTokenDecrypted(decryptedVersion, connectionId, actorType);
+        await this.recordRefreshFailure(connectionId, error, actorType);
       }
-      await this.recordRefreshFailure(connectionId, error, actorType);
       throw error;
     }
+  }
+
+  async ensureFreshMicrosoftToken(
+    connectionId: string,
+    options: EnsureFreshMicrosoftTokenOptions = {}
+  ) {
+    return this.ensureFreshToken(connectionId, options);
   }
 
   private async auditTokenDecrypted(
@@ -219,12 +227,14 @@ export class TokenRefreshService {
       return;
     }
 
-    const failure = classifyRefreshFailure(error);
+    const provider = this.providers.get(connection.providerKey);
+    const failure = classifyRefreshFailure(error, provider);
     if (failure === "reconnect_required") {
       await this.prisma.connection.update({
         where: { id: connectionId },
         data: {
           status: "RECONNECT_REQUIRED",
+          refreshAfter: null,
           reconnectRequiredAt: new Date()
         }
       });
@@ -280,21 +290,19 @@ export class TokenRefreshService {
   }
 }
 
-export type RefreshFailureAction = "retry" | "reconnect_required";
+export type RefreshFailureAction = ProviderRefreshFailureAction;
 
-export function classifyRefreshFailure(error: unknown): RefreshFailureAction {
+export function classifyRefreshFailure(
+  error: unknown,
+  provider?: Pick<OAuthProvider, "classifyRefreshFailure">
+): RefreshFailureAction {
   if (error instanceof MissingRefreshTokenError) {
     return "reconnect_required";
   }
 
-  if (error instanceof MicrosoftOAuthError) {
-    if (error.providerError === "invalid_grant") {
-      return "reconnect_required";
-    }
-    if (error.status === 408 || error.status === 429 || (error.status ?? 0) >= 500) {
-      return "retry";
-    }
-    return "retry";
+  const providerAction = provider?.classifyRefreshFailure(error);
+  if (providerAction) {
+    return providerAction;
   }
 
   if (error instanceof DOMException) {

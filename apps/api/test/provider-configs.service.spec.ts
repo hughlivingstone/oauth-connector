@@ -1,12 +1,12 @@
 import { BadRequestException } from "@nestjs/common";
-import { DEFAULT_MICROSOFT_SCOPES } from "@oauth-vault/providers";
+import { DEFAULT_MICROSOFT_SCOPES, validateMicrosoftScopes } from "@oauth-vault/providers";
 import { describe, expect, it, vi } from "vitest";
 import { ProviderConfigsService } from "../src/provider-configs.service";
 
 describe("ProviderConfigsService", () => {
   it("creates default Microsoft config when missing", async () => {
-    const { prisma, audit } = createProviderConfigFixture();
-    const service = new ProviderConfigsService(prisma as any, audit as any);
+    const { prisma, audit, providers } = createProviderConfigFixture();
+    const service = new ProviderConfigsService(prisma as any, audit as any, providers as any);
 
     await expect(service.getMicrosoftConfig("tenant-1")).resolves.toMatchObject({
       tenantId: "tenant-1",
@@ -16,8 +16,8 @@ describe("ProviderConfigsService", () => {
   });
 
   it("rejects unknown Microsoft scopes", async () => {
-    const { prisma, audit } = createProviderConfigFixture();
-    const service = new ProviderConfigsService(prisma as any, audit as any);
+    const { prisma, audit, providers } = createProviderConfigFixture();
+    const service = new ProviderConfigsService(prisma as any, audit as any, providers as any);
 
     await expect(
       service.updateMicrosoftConfig({
@@ -28,10 +28,10 @@ describe("ProviderConfigsService", () => {
   });
 
   it("marks active connections when newly requested scopes require reconnect", async () => {
-    const { prisma, audit } = createProviderConfigFixture([
+    const { prisma, audit, providers } = createProviderConfigFixture([
       "https://graph.microsoft.com/User.Read"
     ]);
-    const service = new ProviderConfigsService(prisma as any, audit as any);
+    const service = new ProviderConfigsService(prisma as any, audit as any, providers as any);
 
     const config = await service.updateMicrosoftConfig({
       tenantId: "tenant-1",
@@ -103,5 +103,18 @@ function createProviderConfigFixture(initialScopes?: string[]) {
   const audit = {
     write: vi.fn(async () => undefined)
   };
-  return { prisma, audit };
+  const provider = {
+    key: "microsoft",
+    defaultScopes: DEFAULT_MICROSOFT_SCOPES,
+    validateConfigScopes: vi.fn(validateMicrosoftScopes)
+  };
+  const providers = {
+    getOrThrow: vi.fn((providerKey: string) => {
+      if (providerKey !== "microsoft") {
+        throw new BadRequestException("Unsupported provider");
+      }
+      return provider;
+    })
+  };
+  return { prisma, audit, providers };
 }

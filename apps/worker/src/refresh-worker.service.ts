@@ -1,7 +1,11 @@
 import { Inject, Injectable, OnModuleDestroy } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
-import { MICROSOFT_PROVIDER_KEY } from "@oauth-vault/providers";
-import { PrismaService, RETRYABLE_REFRESH_STATUS, TokenRefreshService } from "@oauth-vault/server";
+import {
+  OAuthProviderRegistry,
+  PrismaService,
+  RETRYABLE_REFRESH_STATUS,
+  TokenRefreshService
+} from "@oauth-vault/server";
 import { PgBoss } from "pg-boss";
 import type {
   ConstructorOptions,
@@ -59,6 +63,8 @@ export class RefreshWorkerService implements OnModuleDestroy {
     private readonly prisma: PrismaService,
     @Inject(TokenRefreshService)
     private readonly refresh: TokenRefreshService,
+    @Inject(OAuthProviderRegistry)
+    private readonly providers: OAuthProviderRegistry,
     @Inject(PG_BOSS_FACTORY)
     private readonly bossFactory: PgBossFactory
   ) {}
@@ -134,7 +140,9 @@ export class RefreshWorkerService implements OnModuleDestroy {
   async findDueConnectionIds(now = new Date()): Promise<string[]> {
     const connections = await this.prisma.connection.findMany({
       where: {
-        providerKey: MICROSOFT_PROVIDER_KEY,
+        providerKey: {
+          in: this.providers.refreshableProviderKeys
+        },
         status: {
           in: ["ACTIVE", RETRYABLE_REFRESH_STATUS]
         },
@@ -166,8 +174,9 @@ export class RefreshWorkerService implements OnModuleDestroy {
     if (!connection) {
       return;
     }
+    const provider = this.providers.get(connection.providerKey);
     if (
-      connection.providerKey !== MICROSOFT_PROVIDER_KEY ||
+      !provider ||
       !["ACTIVE", RETRYABLE_REFRESH_STATUS].includes(connection.status)
     ) {
       return;
@@ -176,7 +185,7 @@ export class RefreshWorkerService implements OnModuleDestroy {
       return;
     }
 
-    await this.refresh.ensureFreshMicrosoftToken(connection.id, {
+    await this.refresh.ensureFreshToken(connection.id, {
       forceRefresh: true,
       actorType: "worker"
     });

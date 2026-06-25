@@ -1,10 +1,6 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { AuditService, PrismaService } from "@oauth-vault/server";
-import {
-  DEFAULT_MICROSOFT_SCOPES,
-  MICROSOFT_PROVIDER_KEY,
-  validateMicrosoftScopes
-} from "@oauth-vault/providers";
+import { AuditService, OAuthProviderRegistry, PrismaService } from "@oauth-vault/server";
+import { MICROSOFT_PROVIDER_KEY } from "@oauth-vault/providers";
 
 @Injectable()
 export class ProviderConfigsService {
@@ -12,47 +8,70 @@ export class ProviderConfigsService {
     @Inject(PrismaService)
     private readonly prisma: PrismaService,
     @Inject(AuditService)
-    private readonly audit: AuditService
+    private readonly audit: AuditService,
+    @Inject(OAuthProviderRegistry)
+    private readonly providers: OAuthProviderRegistry
   ) {}
 
   async getMicrosoftConfig(tenantId: string) {
-    await this.requireTenant(tenantId);
+    return this.getProviderConfig({ tenantId, providerKey: MICROSOFT_PROVIDER_KEY });
+  }
+
+  async getProviderConfig(input: { tenantId: string; providerKey: string }) {
+    await this.requireTenant(input.tenantId);
+    const provider = this.providers.getOrThrow(input.providerKey);
     return this.prisma.providerConfig.upsert({
       where: {
         tenantId_providerKey: {
-          tenantId,
-          providerKey: MICROSOFT_PROVIDER_KEY
+          tenantId: input.tenantId,
+          providerKey: provider.key
         }
       },
       create: {
-        tenantId,
-        providerKey: MICROSOFT_PROVIDER_KEY,
-        scopes: [...DEFAULT_MICROSOFT_SCOPES]
+        tenantId: input.tenantId,
+        providerKey: provider.key,
+        scopes: [...provider.defaultScopes]
       },
       update: {}
     });
   }
 
   async updateMicrosoftConfig(input: { tenantId: string; scopes: string[] }) {
+    return this.updateProviderConfig({
+      tenantId: input.tenantId,
+      providerKey: MICROSOFT_PROVIDER_KEY,
+      scopes: input.scopes
+    });
+  }
+
+  async updateProviderConfig(input: {
+    tenantId: string;
+    providerKey: string;
+    scopes: string[];
+  }) {
     await this.requireTenant(input.tenantId);
+    const provider = this.providers.getOrThrow(input.providerKey);
     if (!Array.isArray(input.scopes)) {
       throw new BadRequestException("scopes must be an array");
     }
     let scopes: string[];
     try {
-      scopes = validateMicrosoftScopes(input.scopes);
+      scopes = provider.validateConfigScopes(input.scopes);
     } catch (error) {
       throw new BadRequestException(
-        error instanceof Error ? error.message : "Unsupported Microsoft scope"
+        error instanceof Error ? error.message : "Unsupported provider scope"
       );
     }
 
-    const oldConfig = await this.getMicrosoftConfig(input.tenantId);
+    const oldConfig = await this.getProviderConfig({
+      tenantId: input.tenantId,
+      providerKey: provider.key
+    });
     const updated = await this.prisma.providerConfig.update({
       where: {
         tenantId_providerKey: {
           tenantId: input.tenantId,
-          providerKey: MICROSOFT_PROVIDER_KEY
+          providerKey: provider.key
         }
       },
       data: { scopes }
@@ -64,7 +83,7 @@ export class ProviderConfigsService {
       const result = await this.prisma.connection.updateMany({
         where: {
           tenantId: input.tenantId,
-          providerKey: MICROSOFT_PROVIDER_KEY,
+          providerKey: provider.key,
           status: "ACTIVE",
           NOT: {
             grantedScopes: {
@@ -84,7 +103,7 @@ export class ProviderConfigsService {
       actorType: "admin",
       eventType: "provider_config.updated",
       metadata: {
-        providerKey: MICROSOFT_PROVIDER_KEY,
+        providerKey: provider.key,
         oldScopes: oldConfig.scopes,
         newScopes: scopes,
         markedConnections
@@ -97,7 +116,7 @@ export class ProviderConfigsService {
         actorType: "admin",
         eventType: "connection.scope_update_available",
         metadata: {
-          providerKey: MICROSOFT_PROVIDER_KEY,
+          providerKey: provider.key,
           newlyRequestedScopes,
           markedConnections
         }

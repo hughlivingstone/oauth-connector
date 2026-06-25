@@ -27,7 +27,7 @@ describe("RefreshWorkerService", () => {
     expect(prisma.connection.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          providerKey: "microsoft",
+          providerKey: { in: ["microsoft"] },
           status: { in: ["ACTIVE", RETRYABLE_REFRESH_STATUS] },
           refreshAfter: { lte: now }
         }),
@@ -53,13 +53,13 @@ describe("RefreshWorkerService", () => {
       connections: [dueConnection("connection-1", "REVOKED", new Date())]
     });
     await inactive.service.handleRefreshJob({ connectionId: "connection-1" });
-    expect(inactive.refresh.ensureFreshMicrosoftToken).not.toHaveBeenCalled();
+    expect(inactive.refresh.ensureFreshToken).not.toHaveBeenCalled();
 
     const notDue = createWorkerFixture({
       connections: [dueConnection("connection-2", "ACTIVE", future)]
     });
     await notDue.service.handleRefreshJob({ connectionId: "connection-2" });
-    expect(notDue.refresh.ensureFreshMicrosoftToken).not.toHaveBeenCalled();
+    expect(notDue.refresh.ensureFreshToken).not.toHaveBeenCalled();
   });
 
   it("refreshes due jobs through the shared token refresh service", async () => {
@@ -70,7 +70,7 @@ describe("RefreshWorkerService", () => {
 
     await service.handleRefreshJob({ connectionId: "connection-1" });
 
-    expect(refresh.ensureFreshMicrosoftToken).toHaveBeenCalledWith("connection-1", {
+    expect(refresh.ensureFreshToken).toHaveBeenCalledWith("connection-1", {
       forceRefresh: true,
       actorType: "worker"
     });
@@ -114,7 +114,7 @@ function createWorkerFixture(input: {
         connections
           .filter(
             (connection) =>
-              connection.providerKey === where.providerKey &&
+              where.providerKey.in.includes(connection.providerKey) &&
               where.status.in.includes(connection.status) &&
               connection.refreshAfter &&
               connection.refreshAfter <= where.refreshAfter.lte
@@ -128,7 +128,13 @@ function createWorkerFixture(input: {
     }
   };
   const refresh = {
-    ensureFreshMicrosoftToken: vi.fn(async () => undefined)
+    ensureFreshToken: vi.fn(async () => undefined)
+  };
+  const providers = {
+    refreshableProviderKeys: ["microsoft"],
+    get: vi.fn((providerKey: string) =>
+      providerKey === "microsoft" ? { key: providerKey } : undefined
+    )
   };
   const boss = {
     start: vi.fn(async () => undefined),
@@ -142,9 +148,10 @@ function createWorkerFixture(input: {
     config as any,
     prisma as any,
     refresh as any,
+    providers as any,
     () => boss as any
   );
-  return { service, boss, prisma, refresh };
+  return { service, boss, prisma, refresh, providers };
 }
 
 function dueConnection(

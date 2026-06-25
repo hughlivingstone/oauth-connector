@@ -46,6 +46,7 @@ export class ConnectionsService {
         scopeUpdateAvailable: connection.scopeUpdateAvailable,
         expiresAt: connection.expiresAt,
         refreshAfter: connection.refreshAfter,
+        reconnectRequiredAt: connection.reconnectRequiredAt,
         createdAt: connection.createdAt,
         updatedAt: connection.updatedAt
       }))
@@ -116,6 +117,7 @@ function formatConnection(connection: {
   scopeUpdateAvailable: boolean;
   expiresAt: Date | null;
   refreshAfter: Date | null;
+  reconnectRequiredAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }) {
@@ -131,6 +133,7 @@ function formatConnection(connection: {
     scopeUpdateAvailable: connection.scopeUpdateAvailable,
     expiresAt: connection.expiresAt,
     refreshAfter: connection.refreshAfter,
+    reconnectRequiredAt: connection.reconnectRequiredAt,
     createdAt: connection.createdAt,
     updatedAt: connection.updatedAt
   };

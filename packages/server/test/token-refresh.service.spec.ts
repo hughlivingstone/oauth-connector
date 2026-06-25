@@ -53,6 +53,7 @@ describe("TokenRefreshService", () => {
         where: { id: "connection-1" },
         data: expect.objectContaining({
           status: "RECONNECT_REQUIRED",
+          refreshAfter: null,
           reconnectRequiredAt: expect.any(Date)
         })
       })
@@ -192,6 +193,22 @@ function createRefreshFixture(input: {
       };
     })
   };
+  const provider = {
+    key: "microsoft",
+    refresh: microsoft.refresh,
+    resolveGrantedScopes: vi.fn((tokenScope: string | undefined, fallbackScopes: string[]) =>
+      tokenScope ? tokenScope.split(/\s+/).filter(Boolean) : fallbackScopes
+    ),
+    classifyRefreshFailure: vi.fn((error: unknown) => {
+      if (error instanceof MicrosoftOAuthError) {
+        return error.providerError === "invalid_grant" ? "reconnect_required" : "retry";
+      }
+      return undefined;
+    })
+  };
+  const providers = {
+    get: vi.fn((providerKey: string) => (providerKey === "microsoft" ? provider : undefined))
+  };
   const config = {
     get: vi.fn((key: string) => {
       const values: Record<string, number> = {
@@ -206,7 +223,7 @@ function createRefreshFixture(input: {
     prisma as any,
     tokenVault as any,
     audit as any,
-    microsoft as any
+    providers as any
   );
-  return { service, prisma, tokenVault, audit, microsoft };
+  return { service, prisma, tokenVault, audit, microsoft, providers };
 }

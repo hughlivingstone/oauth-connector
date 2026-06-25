@@ -1,20 +1,19 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException
+} from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
   AuditService,
-  MICROSOFT_CLIENT,
+  OAuthProviderRegistry,
   PrismaService,
   TokenVaultService,
   computeRefreshAfter
 } from "@oauth-vault/server";
-import {
-  MICROSOFT_PROVIDER_KEY,
-  MicrosoftOAuthClient,
-  buildMicrosoftAuthorizationUrl,
-  createPkcePair,
-  resolveMicrosoftGrantedScopes,
-  resolveMicrosoftOAuthScopes,
-} from "@oauth-vault/providers";
+import { createPkcePair } from "@oauth-vault/providers";
 import { createHash, randomBytes } from "node:crypto";
 import { ProviderConfigsService } from "./provider-configs.service";
 
@@ -31,8 +30,8 @@ export class OAuthService {
     private readonly tokenVault: TokenVaultService,
     @Inject(AuditService)
     private readonly audit: AuditService,
-    @Inject(MICROSOFT_CLIENT)
-    private readonly microsoft: MicrosoftOAuthClient
+    @Inject(OAuthProviderRegistry)
+    private readonly providers: OAuthProviderRegistry
   ) {}
 
   async startAuthorization(input: {
@@ -44,9 +43,7 @@ export class OAuthService {
     if (!input.tenantId || !input.userId) {
       throw new BadRequestException("tenantId and userId are required");
     }
-    if (input.providerKey !== MICROSOFT_PROVIDER_KEY) {
-      throw new BadRequestException("Unsupported provider");
-    }
+    const provider = this.providers.getOrThrow(input.providerKey);
 
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: input.tenantId }
@@ -69,8 +66,11 @@ export class OAuthService {
       update: {}
     });
 
-    const providerConfig = await this.providerConfigs.getMicrosoftConfig(input.tenantId);
-    const scopes = resolveMicrosoftOAuthScopes(providerConfig.scopes);
+    const providerConfig = await this.providerConfigs.getProviderConfig({
+      tenantId: input.tenantId,
+      providerKey: provider.key
+    });
+    const scopes = provider.resolveAuthorizationScopes(providerConfig.scopes);
     const state = base64Url(randomBytes(32));
     const pkce = createPkcePair();
     const redirectUri = `${this.config.getOrThrow<string>("PUBLIC_API_URL")}/v1/oauth/callback`;
@@ -79,7 +79,7 @@ export class OAuthService {
       data: {
         tenantId: input.tenantId,
         userId: user.id,
-        providerKey: MICROSOFT_PROVIDER_KEY,
+        providerKey: provider.key,
         stateHash: hashOpaqueState(state),
         codeVerifier: pkce.verifier,
         requestedScopes: scopes,
@@ -88,8 +88,8 @@ export class OAuthService {
       }
     });
 
-    const authorizationUrl = buildMicrosoftAuthorizationUrl({
-      clientId: this.config.getOrThrow<string>("MICROSOFT_CLIENT_ID"),
+    const authorizationUrl = provider.buildAuthorizationUrl({
+      clientId: this.config.getOrThrow<string>(provider.clientIdConfigKey),
       redirectUri,
       state,
       scopes,
@@ -101,13 +101,54 @@ export class OAuthService {
       actorType: "api_key",
       eventType: "oauth.start",
       metadata: {
-        providerKey: MICROSOFT_PROVIDER_KEY,
+        providerKey: provider.key,
         userId: input.userId,
         scopes
       }
     });
 
     return { authorizationUrl };
+  }
+
+  async startReconnect(input: {
+    tenantId: string;
+    connectionId: string;
+    redirectAfter?: string;
+  }) {
+    if (!input.connectionId) {
+      throw new BadRequestException("connectionId is required");
+    }
+
+    const connection = await this.prisma.connection.findFirst({
+      where: {
+        id: input.connectionId,
+        tenantId: input.tenantId
+      },
+      include: { user: true }
+    });
+    if (!connection) {
+      throw new NotFoundException("Connection not found");
+    }
+    if (["REVOKED", "DELETED"].includes(connection.status)) {
+      throw new ForbiddenException("Connection cannot be reconnected");
+    }
+    if (connection.status !== "RECONNECT_REQUIRED" && !connection.scopeUpdateAvailable) {
+      throw new BadRequestException("Connection does not require reconnect");
+    }
+
+    const result = await this.startAuthorization({
+      tenantId: input.tenantId,
+      providerKey: connection.providerKey,
+      userId: connection.user.externalId,
+      redirectAfter: input.redirectAfter
+    });
+
+    return {
+      connectionId: connection.id,
+      providerKey: connection.providerKey,
+      status: connection.status,
+      authorizationUrl: result.authorizationUrl
+    };
   }
 
   async handleCallback(query: {
@@ -153,13 +194,14 @@ export class OAuthService {
 
     try {
       const redirectUri = `${this.config.getOrThrow<string>("PUBLIC_API_URL")}/v1/oauth/callback`;
-      const token = await this.microsoft.exchangeCode({
+      const provider = this.providers.getOrThrow(oauthState.providerKey);
+      const token = await provider.exchangeCode({
         code: query.code,
         codeVerifier: oauthState.codeVerifier,
         redirectUri
       });
-      const me = await this.microsoft.getMe(token.accessToken);
-      const grantedScopes = resolveMicrosoftGrantedScopes(
+      const identity = await provider.getIdentity(token.accessToken);
+      const grantedScopes = provider.resolveGrantedScopes(
         token.scope,
         oauthState.requestedScopes
       );
@@ -177,8 +219,8 @@ export class OAuthService {
             tenantId: oauthState.tenantId,
             userId: oauthState.userId,
             providerKey: oauthState.providerKey,
-            providerAccountId: me.id ?? oauthState.user.externalId,
-            displayName: me.displayName ?? me.userPrincipalName ?? me.mail,
+            providerAccountId: identity.providerAccountId ?? oauthState.user.externalId,
+            displayName: identity.displayName,
             grantedScopes,
             status: "ACTIVE",
             scopeUpdateAvailable: false,
@@ -186,12 +228,13 @@ export class OAuthService {
             refreshAfter: computeRefreshAfter(token.expiresAt)
           },
           update: {
-            providerAccountId: me.id ?? oauthState.user.externalId,
-            displayName: me.displayName ?? me.userPrincipalName ?? me.mail,
+            providerAccountId: identity.providerAccountId ?? oauthState.user.externalId,
+            displayName: identity.displayName,
             grantedScopes,
             status: "ACTIVE",
             scopeUpdateAvailable: false,
             reconnectRequiredAt: null,
+            refreshFailureCount: 0,
             expiresAt: token.expiresAt,
             refreshAfter: computeRefreshAfter(token.expiresAt)
           }
@@ -208,7 +251,7 @@ export class OAuthService {
             tokenType: token.tokenType,
             expiresAt: token.expiresAt.toISOString(),
             grantedScopes,
-            providerAccountId: me.id
+            providerAccountId: identity.providerAccountId
           }
         });
 

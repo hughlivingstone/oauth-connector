@@ -14,7 +14,24 @@ describe("ConnectionsService", () => {
       tenantId: "tenant-1",
       userId: "user-1",
       providerKey: "microsoft",
-      status: "ACTIVE"
+      status: "ACTIVE",
+      reconnectRequiredAt: null
+    });
+  });
+
+  it("exposes reconnect-required timestamps in connection responses", async () => {
+    const reconnectRequiredAt = new Date("2026-06-18T11:00:00.000Z");
+    const { prisma, audit } = createConnectionsFixture({
+      status: "RECONNECT_REQUIRED",
+      reconnectRequiredAt
+    });
+    const service = new ConnectionsService(prisma as any, audit as any);
+
+    await expect(
+      service.getConnection({ tenantId: "tenant-1", connectionId: "connection-1" })
+    ).resolves.toMatchObject({
+      status: "RECONNECT_REQUIRED",
+      reconnectRequiredAt
     });
   });
 
@@ -52,7 +69,7 @@ describe("ConnectionsService", () => {
   });
 });
 
-function createConnectionsFixture() {
+function createConnectionsFixture(connectionOverrides: Record<string, unknown> = {}) {
   const connection = {
     id: "connection-1",
     tenantId: "tenant-1",
@@ -65,8 +82,10 @@ function createConnectionsFixture() {
     scopeUpdateAvailable: false,
     expiresAt: new Date("2026-06-18T12:00:00.000Z"),
     refreshAfter: new Date("2026-06-18T11:55:00.000Z"),
+    reconnectRequiredAt: null,
     createdAt: new Date("2026-06-18T10:00:00.000Z"),
-    updatedAt: new Date("2026-06-18T10:00:00.000Z")
+    updatedAt: new Date("2026-06-18T10:00:00.000Z"),
+    ...connectionOverrides
   };
   const prisma = {
     connection: {
