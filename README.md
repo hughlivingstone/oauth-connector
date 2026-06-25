@@ -27,6 +27,34 @@ curl -X POST http://localhost:3000/v1/tenants \
   -d '{"name":"Local"}'
 ```
 
+## API Docs
+
+When the API is running locally, the OpenAPI UI is available at:
+
+```text
+http://localhost:3000/docs
+```
+
+The raw OpenAPI JSON document is available at:
+
+```text
+http://localhost:3000/docs-json
+```
+
+Tenant routes use deployment-owned tenant API keys as bearer tokens:
+
+```bash
+curl http://localhost:3000/v1/connections \
+  -H "authorization: Bearer vault_<prefix>_<secret>"
+```
+
+In the OpenAPI spec this is represented by the `tenantApiKey` HTTP bearer
+scheme. Admin/bootstrap routes that are guarded by `AdminGuard` use the
+`adminApiKey` API key scheme in the `x-admin-key` header. The current
+`POST /v1/tenants` endpoint remains an unauthenticated bootstrap endpoint in
+this prototype; deployments should gate or disable it if public tenant creation
+is not intended.
+
 ## Deployable Unit
 
 Build one image and run API and worker as separate commands from that image:

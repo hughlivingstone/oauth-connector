@@ -8,10 +8,25 @@ import {
   Req,
   UseGuards
 } from "@nestjs/common";
+import {
+  ApiBearerAuth,
+  ApiNotFoundResponse,
+  ApiOkResponse,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiTags,
+  ApiUnauthorizedResponse
+} from "@nestjs/swagger";
+import { ConnectionResponseDto, ListConnectionsResponseDto } from "./api-docs.dto";
 import { ConnectionsService } from "./connections.service";
+import { TENANT_API_KEY_SECURITY } from "./openapi";
 import { TenantAuthGuard, TenantAuthenticatedRequest } from "./tenant-auth.guard";
 
 @Controller()
+@ApiTags("Connections")
+@ApiBearerAuth(TENANT_API_KEY_SECURITY)
+@ApiUnauthorizedResponse({ description: "Tenant API key required." })
 export class ConnectionsController {
   constructor(
     @Inject(ConnectionsService)
@@ -20,6 +35,10 @@ export class ConnectionsController {
 
   @Get("/v1/connections")
   @UseGuards(TenantAuthGuard)
+  @ApiOperation({ summary: "List tenant connections" })
+  @ApiQuery({ name: "userId", required: false })
+  @ApiQuery({ name: "providerKey", required: false, example: "microsoft" })
+  @ApiOkResponse({ type: ListConnectionsResponseDto })
   async listConnections(
     @Req() request: TenantAuthenticatedRequest,
     @Query("userId") userId?: string,
@@ -34,6 +53,10 @@ export class ConnectionsController {
 
   @Get("/v1/connections/:connectionId")
   @UseGuards(TenantAuthGuard)
+  @ApiOperation({ summary: "Get a tenant connection" })
+  @ApiParam({ name: "connectionId", format: "uuid" })
+  @ApiOkResponse({ type: ConnectionResponseDto })
+  @ApiNotFoundResponse({ description: "Connection not found." })
   async getConnection(
     @Req() request: TenantAuthenticatedRequest,
     @Param("connectionId") connectionId: string
@@ -46,6 +69,10 @@ export class ConnectionsController {
 
   @Delete("/v1/connections/:connectionId")
   @UseGuards(TenantAuthGuard)
+  @ApiOperation({ summary: "Revoke a tenant connection" })
+  @ApiParam({ name: "connectionId", format: "uuid" })
+  @ApiOkResponse({ type: ConnectionResponseDto })
+  @ApiNotFoundResponse({ description: "Connection not found." })
   async revokeConnection(
     @Req() request: TenantAuthenticatedRequest,
     @Param("connectionId") connectionId: string
