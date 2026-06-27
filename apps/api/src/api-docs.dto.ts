@@ -61,7 +61,7 @@ export class AdminLoginResponseDto {
 }
 
 export class AdminLogoutResponseDto {
-  @ApiProperty({ example: true })
+  @ApiProperty({ type: Boolean, example: true })
   loggedOut!: boolean;
 }
 
@@ -82,7 +82,7 @@ export class ListAdminUsersResponseDto {
 }
 
 export class DisableAdminUserResponseDto {
-  @ApiProperty({ example: true })
+  @ApiProperty({ type: Boolean, example: true })
   disabled!: boolean;
 
   @ApiProperty({ type: AdminUserResponseDto })
@@ -151,7 +151,7 @@ export class ListAdminInvitesResponseDto {
 }
 
 export class RevokeAdminInviteResponseDto {
-  @ApiProperty({ example: true })
+  @ApiProperty({ type: Boolean, example: true })
   revoked!: boolean;
 
   @ApiProperty({ type: AdminInviteResponseDto })
@@ -170,7 +170,7 @@ export class AcceptAdminInviteRequestDto {
 }
 
 export class HealthResponseDto {
-  @ApiProperty({ example: true })
+  @ApiProperty({ type: Boolean, example: true })
   ok!: boolean;
 }
 
@@ -285,7 +285,7 @@ export class OAuthWebhookConfigResponseDto {
   @ApiProperty({ example: "https://app.internal.example.com/oauth-vault/webhooks" })
   url!: string;
 
-  @ApiProperty({ example: true })
+  @ApiProperty({ type: Boolean, example: true })
   enabled!: boolean;
 
   @ApiPropertyOptional({
@@ -322,10 +322,10 @@ export class TenantSummaryResponseDto {
   @ApiPropertyOptional({ nullable: true, example: "Acme Inc." })
   name?: string | null;
 
-  @ApiProperty({ example: 2 })
+  @ApiProperty({ type: Number, example: 2 })
   apiKeyCount!: number;
 
-  @ApiProperty({ example: 12 })
+  @ApiProperty({ type: Number, example: 12 })
   connectionCount!: number;
 
   @ApiProperty({ type: String, format: "date-time" })
@@ -368,7 +368,7 @@ export class CreatedApiKeyResponseDto {
 }
 
 export class RevokeApiKeyResponseDto {
-  @ApiProperty({ example: true })
+  @ApiProperty({ type: Boolean, example: true })
   revoked!: boolean;
 }
 
@@ -485,7 +485,7 @@ export class ConnectionResponseDto {
   @ApiProperty({ enum: CONNECTION_STATUSES, example: "ACTIVE" })
   status!: string;
 
-  @ApiProperty({ example: false })
+  @ApiProperty({ type: Boolean, example: false })
   scopeUpdateAvailable!: boolean;
 
   @ApiProperty({ type: String, format: "date-time", nullable: true })
@@ -569,7 +569,7 @@ export class ProxyRequestDto {
 }
 
 export class ProxyResponseDto {
-  @ApiProperty({ example: 202 })
+  @ApiProperty({ type: Number, example: 202 })
   status!: number;
 
   @ApiProperty({

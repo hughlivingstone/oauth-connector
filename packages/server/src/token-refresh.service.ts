@@ -62,7 +62,7 @@ export class TokenRefreshService {
     try {
       const result = await this.prisma.$transaction(
         async (tx) => {
-          await tx.$queryRaw`SELECT id FROM "connections" WHERE id = ${connectionId} FOR UPDATE`;
+          await tx.$queryRaw`SELECT id FROM "connections" WHERE id = ${connectionId}::uuid FOR UPDATE`;
           const connection = await tx.connection.findUnique({
             where: { id: connectionId }
           });

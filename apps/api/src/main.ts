@@ -6,7 +6,9 @@ import { setupOpenApi } from "./openapi";
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
-  setupOpenApi(app);
+  if (process.env.DISABLE_OPENAPI !== "true") {
+    setupOpenApi(app);
+  }
   const config = app.get(ConfigService);
   await app.listen(config.getOrThrow<number>("PORT"));
 }
