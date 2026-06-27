@@ -88,6 +88,15 @@ describe("BrokerService", () => {
     expect(audit.write).toHaveBeenCalledWith(
       expect.objectContaining({
         eventType: "broker.proxy_request",
+        metadata: expect.objectContaining({
+          providerKey: "microsoft",
+          url: "https://graph.microsoft.com/v1.0/me/sendMail",
+          responseStatus: 202
+        })
+      })
+    );
+    expect(audit.write).toHaveBeenCalledWith(
+      expect.objectContaining({
         metadata: expect.not.objectContaining({
           body: expect.anything()
         })
@@ -107,6 +116,28 @@ describe("BrokerService", () => {
       })
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("denies proxy calls for providers without proxy support", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const { service, audit } = createBrokerFixture({
+      providerKey: "unknown"
+    });
+
+    await expect(
+      service.proxy(auth, "connection-1", {
+        method: "POST",
+        url: "https://api.example.com/send"
+      })
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(audit.write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "policy.denied",
+        metadata: { reason: "unsupported_provider_proxy" }
+      })
+    );
   });
 });
 

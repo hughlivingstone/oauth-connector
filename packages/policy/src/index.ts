@@ -50,11 +50,23 @@ export function evaluateBrokerTokenPolicy(input: BrokerTokenPolicyInput): Policy
 }
 
 export function evaluateProxyPolicy(input: ProxyPolicyInput): PolicyResult {
-  const base = evaluateConnectionPolicy(input.tenantId, input.connection, "microsoft");
+  const base = evaluateConnectionPolicy(
+    input.tenantId,
+    input.connection,
+    input.connection?.providerKey ?? ""
+  );
   if (!base.allowed) {
     return base;
   }
 
+  if (input.connection?.providerKey !== "microsoft") {
+    return { allowed: false, reason: "unsupported_provider_proxy" };
+  }
+
+  return evaluateMicrosoftProxyPolicy(input);
+}
+
+function evaluateMicrosoftProxyPolicy(input: ProxyPolicyInput): PolicyResult {
   if (input.method.toUpperCase() !== "POST") {
     return { allowed: false, reason: "proxy_method_not_allowed" };
   }

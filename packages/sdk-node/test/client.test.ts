@@ -116,7 +116,13 @@ describe("OAuthVaultClient", () => {
       jsonResponse({
         id: "tenant-1",
         name: "Local",
-        microsoftScopes: ["User.Read"],
+        providerConfigs: [
+          {
+            tenantId: "tenant-1",
+            providerKey: "microsoft",
+            scopes: ["User.Read"]
+          }
+        ],
         createdAt: "2026-06-18T10:00:00.000Z"
       })
     ]);
@@ -127,7 +133,12 @@ describe("OAuthVaultClient", () => {
 
     await expect(client.createTenant({ name: "Local" })).resolves.toMatchObject({
       id: "tenant-1",
-      microsoftScopes: ["User.Read"]
+      providerConfigs: [
+        {
+          providerKey: "microsoft",
+          scopes: ["User.Read"]
+        }
+      ]
     });
     expect(fetch.calls[0].input).toBe("https://api.example.com/v1/tenants");
     expect(fetch.calls[0].init?.headers).not.toHaveProperty("authorization");

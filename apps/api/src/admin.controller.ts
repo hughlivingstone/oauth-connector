@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Get,
@@ -23,11 +22,6 @@ import {
   ApiUnauthorizedResponse
 } from "@nestjs/swagger";
 import {
-  BASELINE_MICROSOFT_SCOPES,
-  MICROSOFT_OUTLOOK_MAIL_SCOPES,
-  MICROSOFT_PROVIDER_KEY
-} from "@oauth-vault/providers";
-import {
   adminAuditActor,
   type AdminAuthenticatedRequest,
   RequireAdminRole
@@ -37,11 +31,12 @@ import { ApiKeysService } from "./api-keys.service";
 import {
   ListApiKeysResponseDto,
   ListConnectionsResponseDto,
+  ListProvidersResponseDto,
   ListTenantsResponseDto,
   ProviderConfigResponseDto,
   ProviderScopesResponseDto,
   TenantDetailResponseDto,
-  UpdateMicrosoftProviderConfigRequestDto
+  UpdateProviderConfigRequestDto
 } from "./api-docs.dto";
 import { ConnectionsService } from "./connections.service";
 import { ADMIN_API_KEY_SECURITY, ADMIN_SESSION_COOKIE_SECURITY } from "./openapi";
@@ -116,28 +111,33 @@ export class AdminController {
     return this.connections.listConnections({ tenantId, userId, providerKey });
   }
 
-  @Get("/v1/admin/providers/microsoft/scopes")
-  @ApiOperation({ summary: "List supported Microsoft provider scopes" })
-  @ApiOkResponse({ type: ProviderScopesResponseDto })
-  getMicrosoftScopes() {
-    return {
-      providerKey: MICROSOFT_PROVIDER_KEY,
-      baselineScopes: [...BASELINE_MICROSOFT_SCOPES],
-      scopes: [...MICROSOFT_OUTLOOK_MAIL_SCOPES]
-    };
+  @Get("/v1/admin/providers")
+  @ApiOperation({ summary: "List supported providers" })
+  @ApiOkResponse({ type: ListProvidersResponseDto })
+  listProviders() {
+    return this.providerConfigs.listProviders();
   }
 
-  @Get("/v1/admin/tenants/:tenantId/provider-configs/microsoft")
-  @ApiOperation({ summary: "Get a tenant Microsoft provider config" })
+  @Get("/v1/admin/providers/:providerKey/scopes")
+  @ApiOperation({ summary: "List supported provider scopes" })
+  @ApiParam({ name: "providerKey", example: "microsoft" })
+  @ApiOkResponse({ type: ProviderScopesResponseDto })
+  getProviderScopes(@Param("providerKey") providerKey: string) {
+    return this.providerConfigs.getProviderScopes(providerKey);
+  }
+
+  @Get("/v1/admin/tenants/:tenantId/provider-configs/:providerKey")
+  @ApiOperation({ summary: "Get a tenant provider config" })
   @ApiParam({ name: "tenantId", format: "uuid" })
+  @ApiParam({ name: "providerKey", example: "microsoft" })
   @ApiOkResponse({ type: ProviderConfigResponseDto })
-  @ApiBadRequestResponse({ description: "tenantId is required." })
+  @ApiBadRequestResponse({ description: "tenantId or providerKey is invalid." })
   @ApiNotFoundResponse({ description: "Tenant not found." })
-  async getMicrosoftConfig(@Param("tenantId") tenantId: string) {
-    if (!tenantId) {
-      throw new BadRequestException("tenantId is required");
-    }
-    const config = await this.providerConfigs.getMicrosoftConfig(tenantId);
+  async getProviderConfig(
+    @Param("tenantId") tenantId: string,
+    @Param("providerKey") providerKey: string
+  ) {
+    const config = await this.providerConfigs.getProviderConfig({ tenantId, providerKey });
     return {
       tenantId: config.tenantId,
       providerKey: config.providerKey,
@@ -145,28 +145,28 @@ export class AdminController {
     };
   }
 
-  @Put("/v1/admin/tenants/:tenantId/provider-configs/microsoft")
+  @Put("/v1/admin/tenants/:tenantId/provider-configs/:providerKey")
   @RequireAdminRole("EDITOR")
   @ApiOperation({
-    summary: "Update a tenant Microsoft provider config",
+    summary: "Update a tenant provider config",
     description:
-      "Scopes are validated against the supported Microsoft Outlook/Mail scope list. Newly requested scopes mark existing active connections for reconnect when needed."
+      "Scopes are validated against the provider scope list. Newly requested scopes mark existing active connections for reconnect when needed."
   })
   @ApiParam({ name: "tenantId", format: "uuid" })
-  @ApiBody({ type: UpdateMicrosoftProviderConfigRequestDto })
+  @ApiParam({ name: "providerKey", example: "microsoft" })
+  @ApiBody({ type: UpdateProviderConfigRequestDto })
   @ApiOkResponse({ type: ProviderConfigResponseDto })
-  @ApiBadRequestResponse({ description: "tenantId is required or scopes are invalid." })
+  @ApiBadRequestResponse({ description: "tenantId, providerKey, or scopes are invalid." })
   @ApiNotFoundResponse({ description: "Tenant not found." })
-  async updateMicrosoftConfig(
+  async updateProviderConfig(
     @Req() request: AdminAuthenticatedRequest,
     @Param("tenantId") tenantId: string,
-    @Body() body: UpdateMicrosoftProviderConfigRequestDto
+    @Param("providerKey") providerKey: string,
+    @Body() body: UpdateProviderConfigRequestDto
   ) {
-    if (!tenantId) {
-      throw new BadRequestException("tenantId is required");
-    }
-    const config = await this.providerConfigs.updateMicrosoftConfig({
+    const config = await this.providerConfigs.updateProviderConfig({
       tenantId,
+      providerKey,
       scopes: body.scopes,
       actor: adminAuditActor(request.adminAuth)
     });

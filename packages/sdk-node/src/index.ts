@@ -1,6 +1,6 @@
 export type IsoDateString = string;
 
-export type SupportedProviderKey = "microsoft";
+export type SupportedProviderKey = "microsoft" | (string & {});
 
 export type ConnectionStatus =
   | "ACTIVE"
@@ -42,8 +42,14 @@ export interface CreateTenantRequest {
 export interface CreateTenantResponse {
   id: string;
   name: string | null;
-  microsoftScopes: string[];
+  providerConfigs: ProviderConfig[];
   createdAt: IsoDateString;
+}
+
+export interface ProviderConfig {
+  tenantId: string;
+  providerKey: SupportedProviderKey;
+  scopes: string[];
 }
 
 export interface AuthorizeConnectionRequest {

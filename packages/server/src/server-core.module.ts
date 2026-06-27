@@ -3,7 +3,11 @@ import { ConfigModule } from "@nestjs/config";
 import { AuditService } from "./audit.service";
 import { validateEnv } from "./config";
 import { MICROSOFT_CLIENT, microsoftClientProvider } from "./microsoft.provider";
-import { OAuthProviderRegistry } from "./oauth-provider.registry";
+import {
+  OAUTH_PROVIDERS,
+  OAuthProviderRegistry,
+  oauthProvidersProvider
+} from "./oauth-provider.registry";
 import { PrismaService } from "./prisma.service";
 import { TokenRefreshService } from "./token-refresh.service";
 import { TokenVaultService } from "./token-vault.service";
@@ -21,6 +25,7 @@ import { TokenVaultService } from "./token-vault.service";
     TokenVaultService,
     OAuthProviderRegistry,
     TokenRefreshService,
+    oauthProvidersProvider,
     microsoftClientProvider
   ],
   exports: [
@@ -30,6 +35,7 @@ import { TokenVaultService } from "./token-vault.service";
     TokenVaultService,
     OAuthProviderRegistry,
     TokenRefreshService,
+    OAUTH_PROVIDERS,
     MICROSOFT_CLIENT
   ]
 })

@@ -1,6 +1,10 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
-import { AuditService, OAuthProviderRegistry, PrismaService } from "@oauth-vault/server";
-import { MICROSOFT_PROVIDER_KEY } from "@oauth-vault/providers";
+import {
+  AuditService,
+  OAuthProvider,
+  OAuthProviderRegistry,
+  PrismaService
+} from "@oauth-vault/server";
 import type { AdminAuditActor } from "./admin-auth.types";
 
 @Injectable()
@@ -14,8 +18,14 @@ export class ProviderConfigsService {
     private readonly providers: OAuthProviderRegistry
   ) {}
 
-  async getMicrosoftConfig(tenantId: string) {
-    return this.getProviderConfig({ tenantId, providerKey: MICROSOFT_PROVIDER_KEY });
+  listProviders() {
+    return {
+      providers: this.providers.list().map(formatProviderMetadata)
+    };
+  }
+
+  getProviderScopes(providerKey: string) {
+    return formatProviderScopes(this.providers.getOrThrow(providerKey));
   }
 
   async getProviderConfig(input: { tenantId: string; providerKey: string }) {
@@ -34,19 +44,6 @@ export class ProviderConfigsService {
         scopes: [...provider.defaultScopes]
       },
       update: {}
-    });
-  }
-
-  async updateMicrosoftConfig(input: {
-    tenantId: string;
-    scopes: string[];
-    actor?: AdminAuditActor;
-  }) {
-    return this.updateProviderConfig({
-      tenantId: input.tenantId,
-      providerKey: MICROSOFT_PROVIDER_KEY,
-      scopes: input.scopes,
-      actor: input.actor
     });
   }
 
@@ -139,6 +136,24 @@ export class ProviderConfigsService {
       throw new NotFoundException("Tenant not found");
     }
   }
+}
+
+function formatProviderMetadata(provider: OAuthProvider) {
+  return {
+    providerKey: provider.key,
+    displayName: provider.displayName,
+    baselineScopes: [...provider.baselineScopes],
+    defaultScopes: [...provider.defaultScopes],
+    supportedScopes: [...provider.supportedScopes],
+    capabilities: [...provider.capabilities]
+  };
+}
+
+function formatProviderScopes(provider: OAuthProvider) {
+  return {
+    ...formatProviderMetadata(provider),
+    scopeMetadata: provider.scopeMetadata.map((scope) => ({ ...scope }))
+  };
 }
 
 function auditActor(actor: AdminAuditActor | undefined) {

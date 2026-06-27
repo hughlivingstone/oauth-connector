@@ -4,8 +4,8 @@ import { TenantsService } from "../src/tenants.service";
 
 describe("TenantsService", () => {
   it("lists tenants with dashboard summary counts", async () => {
-    const { prisma, audit } = createTenantsFixture();
-    const service = new TenantsService(prisma as any, audit as any);
+    const { prisma, audit, providers } = createTenantsFixture();
+    const service = new TenantsService(prisma as any, audit as any, providers as any);
 
     await expect(service.listTenants()).resolves.toEqual({
       tenants: [
@@ -33,8 +33,8 @@ describe("TenantsService", () => {
   });
 
   it("gets tenant dashboard detail with provider configs", async () => {
-    const { prisma, audit } = createTenantsFixture();
-    const service = new TenantsService(prisma as any, audit as any);
+    const { prisma, audit, providers } = createTenantsFixture();
+    const service = new TenantsService(prisma as any, audit as any, providers as any);
 
     await expect(service.getTenant({ tenantId: "tenant-1" })).resolves.toEqual(
       expect.objectContaining({
@@ -53,11 +53,45 @@ describe("TenantsService", () => {
   });
 
   it("throws when tenant dashboard detail is missing", async () => {
-    const { prisma, audit } = createTenantsFixture();
-    const service = new TenantsService(prisma as any, audit as any);
+    const { prisma, audit, providers } = createTenantsFixture();
+    const service = new TenantsService(prisma as any, audit as any, providers as any);
 
     await expect(service.getTenant({ tenantId: "missing" })).rejects.toBeInstanceOf(
       NotFoundException
+    );
+  });
+
+  it("creates default provider configs for every registered provider", async () => {
+    const { prisma, audit, providers } = createTenantsFixture();
+    const service = new TenantsService(prisma as any, audit as any, providers as any);
+
+    await expect(service.createTenant({ name: "Acme" })).resolves.toEqual(
+      expect.objectContaining({
+        id: "tenant-created",
+        name: "Acme",
+        providerConfigs: [
+          {
+            tenantId: "tenant-created",
+            providerKey: "microsoft",
+            scopes: ["https://graph.microsoft.com/User.Read"]
+          }
+        ]
+      })
+    );
+    expect(prisma.providerConfig.createMany).toHaveBeenCalledWith({
+      data: [
+        {
+          tenantId: "tenant-created",
+          providerKey: "microsoft",
+          scopes: ["https://graph.microsoft.com/User.Read"]
+        }
+      ]
+    });
+    expect(audit.write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "tenant.created",
+        metadata: { defaultProviders: ["microsoft"] }
+      })
     );
   });
 });
@@ -86,15 +120,27 @@ function createTenantsFixture() {
       findUnique: vi.fn(async ({ where }: any) =>
         where.id === tenant.id ? tenant : null
       ),
-      create: vi.fn()
+      create: vi.fn(async ({ data }: any) => ({
+        id: "tenant-created",
+        name: data.name,
+        createdAt: new Date("2026-06-18T10:00:00.000Z")
+      }))
     },
     providerConfig: {
-      create: vi.fn()
+      createMany: vi.fn(async () => ({ count: 1 }))
     },
-    $transaction: vi.fn()
+    $transaction: vi.fn(async (callback: any) => callback(prisma))
+  };
+  const providers = {
+    list: vi.fn(() => [
+      {
+        key: "microsoft",
+        defaultScopes: ["https://graph.microsoft.com/User.Read"]
+      }
+    ])
   };
   const audit = {
     write: vi.fn(async () => undefined)
   };
-  return { prisma, audit };
+  return { prisma, audit, providers };
 }

@@ -8,11 +8,41 @@ describe("ProviderConfigsService", () => {
     const { prisma, audit, providers } = createProviderConfigFixture();
     const service = new ProviderConfigsService(prisma as any, audit as any, providers as any);
 
-    await expect(service.getMicrosoftConfig("tenant-1")).resolves.toMatchObject({
+    await expect(
+      service.getProviderConfig({ tenantId: "tenant-1", providerKey: "microsoft" })
+    ).resolves.toMatchObject({
       tenantId: "tenant-1",
       providerKey: "microsoft",
       scopes: [...DEFAULT_MICROSOFT_SCOPES]
     });
+  });
+
+  it("lists provider metadata and supported scopes", () => {
+    const { prisma, audit, providers } = createProviderConfigFixture();
+    const service = new ProviderConfigsService(prisma as any, audit as any, providers as any);
+
+    expect(service.listProviders()).toEqual({
+      providers: [
+        expect.objectContaining({
+          providerKey: "microsoft",
+          displayName: "Microsoft",
+          defaultScopes: [...DEFAULT_MICROSOFT_SCOPES],
+          capabilities: ["oauth", "refresh", "proxy"]
+        })
+      ]
+    });
+    expect(service.getProviderScopes("microsoft")).toEqual(
+      expect.objectContaining({
+        providerKey: "microsoft",
+        supportedScopes: expect.arrayContaining(["https://graph.microsoft.com/Mail.Send"]),
+        scopeMetadata: expect.arrayContaining([
+          {
+            scope: "https://graph.microsoft.com/Mail.Send",
+            label: "Mail.Send"
+          }
+        ])
+      })
+    );
   });
 
   it("rejects unknown Microsoft scopes", async () => {
@@ -20,8 +50,9 @@ describe("ProviderConfigsService", () => {
     const service = new ProviderConfigsService(prisma as any, audit as any, providers as any);
 
     await expect(
-      service.updateMicrosoftConfig({
+      service.updateProviderConfig({
         tenantId: "tenant-1",
+        providerKey: "microsoft",
         scopes: ["https://graph.microsoft.com/Files.Read"]
       })
     ).rejects.toBeInstanceOf(BadRequestException);
@@ -33,8 +64,9 @@ describe("ProviderConfigsService", () => {
     ]);
     const service = new ProviderConfigsService(prisma as any, audit as any, providers as any);
 
-    const config = await service.updateMicrosoftConfig({
+    const config = await service.updateProviderConfig({
       tenantId: "tenant-1",
+      providerKey: "microsoft",
       scopes: [
         "https://graph.microsoft.com/User.Read",
         "https://graph.microsoft.com/Mail.Send"
@@ -105,10 +137,28 @@ function createProviderConfigFixture(initialScopes?: string[]) {
   };
   const provider = {
     key: "microsoft",
+    displayName: "Microsoft",
+    baselineScopes: ["openid", "profile", "email", "offline_access"],
     defaultScopes: DEFAULT_MICROSOFT_SCOPES,
+    supportedScopes: [
+      "https://graph.microsoft.com/User.Read",
+      "https://graph.microsoft.com/Mail.Send"
+    ],
+    capabilities: ["oauth", "refresh", "proxy"],
+    scopeMetadata: [
+      {
+        scope: "https://graph.microsoft.com/User.Read",
+        label: "User.Read"
+      },
+      {
+        scope: "https://graph.microsoft.com/Mail.Send",
+        label: "Mail.Send"
+      }
+    ],
     validateConfigScopes: vi.fn(validateMicrosoftScopes)
   };
   const providers = {
+    list: vi.fn(() => [provider]),
     getOrThrow: vi.fn((providerKey: string) => {
       if (providerKey !== "microsoft") {
         throw new BadRequestException("Unsupported provider");

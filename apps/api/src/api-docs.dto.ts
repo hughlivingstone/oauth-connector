@@ -14,6 +14,7 @@ export const CONNECTION_STATUSES = [
 ] as const;
 
 export const API_KEY_STATUSES = ["ACTIVE", "REVOKED"] as const;
+export const PROVIDER_CAPABILITIES = ["oauth", "refresh", "proxy"] as const;
 
 export class AdminLoginRequestDto {
   @ApiProperty({ example: "admin@example.com" })
@@ -173,12 +174,35 @@ export class CreateTenantRequestDto {
   name?: string;
 }
 
-export class TenantResponseDto {
-  @ApiProperty({ format: "uuid" })
-  id!: string;
+export class ProviderScopeMetadataResponseDto {
+  @ApiProperty({ example: "https://graph.microsoft.com/Mail.Send" })
+  scope!: string;
 
-  @ApiPropertyOptional({ nullable: true, example: "Acme Inc." })
-  name?: string | null;
+  @ApiProperty({ example: "Mail.Send" })
+  label!: string;
+
+  @ApiPropertyOptional({ example: "Send mail as the signed-in user." })
+  description?: string;
+}
+
+export class ProviderMetadataResponseDto {
+  @ApiProperty({ example: "microsoft" })
+  providerKey!: string;
+
+  @ApiProperty({ example: "Microsoft" })
+  displayName!: string;
+
+  @ApiProperty({
+    type: [String],
+    example: ["openid", "profile", "email", "offline_access"]
+  })
+  baselineScopes!: string[];
+
+  @ApiProperty({
+    type: [String],
+    example: ["https://graph.microsoft.com/User.Read"]
+  })
+  defaultScopes!: string[];
 
   @ApiProperty({
     type: [String],
@@ -187,7 +211,63 @@ export class TenantResponseDto {
       "https://graph.microsoft.com/Mail.Send"
     ]
   })
-  microsoftScopes!: string[];
+  supportedScopes!: string[];
+
+  @ApiProperty({
+    enum: PROVIDER_CAPABILITIES,
+    isArray: true,
+    example: ["oauth", "refresh", "proxy"]
+  })
+  capabilities!: string[];
+}
+
+export class ListProvidersResponseDto {
+  @ApiProperty({ type: [ProviderMetadataResponseDto] })
+  providers!: ProviderMetadataResponseDto[];
+}
+
+export class ProviderScopesResponseDto extends ProviderMetadataResponseDto {
+  @ApiProperty({ type: [ProviderScopeMetadataResponseDto] })
+  scopeMetadata!: ProviderScopeMetadataResponseDto[];
+}
+
+export class ProviderConfigResponseDto {
+  @ApiProperty({ format: "uuid" })
+  tenantId!: string;
+
+  @ApiProperty({ example: "microsoft" })
+  providerKey!: string;
+
+  @ApiProperty({
+    type: [String],
+    example: [
+      "https://graph.microsoft.com/User.Read",
+      "https://graph.microsoft.com/Mail.Send"
+    ]
+  })
+  scopes!: string[];
+}
+
+export class UpdateProviderConfigRequestDto {
+  @ApiProperty({
+    type: [String],
+    example: [
+      "https://graph.microsoft.com/User.Read",
+      "https://graph.microsoft.com/Mail.Send"
+    ]
+  })
+  scopes!: string[];
+}
+
+export class TenantResponseDto {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiPropertyOptional({ nullable: true, example: "Acme Inc." })
+  name?: string | null;
+
+  @ApiProperty({ type: [ProviderConfigResponseDto] })
+  providerConfigs!: ProviderConfigResponseDto[];
 
   @ApiProperty({ type: String, format: "date-time" })
   createdAt!: string;
@@ -282,54 +362,6 @@ export class ApiKeyMetadataResponseDto {
 export class ListApiKeysResponseDto {
   @ApiProperty({ type: [ApiKeyMetadataResponseDto] })
   apiKeys!: ApiKeyMetadataResponseDto[];
-}
-
-export class ProviderScopesResponseDto {
-  @ApiProperty({ example: "microsoft" })
-  providerKey!: string;
-
-  @ApiProperty({
-    type: [String],
-    example: ["openid", "profile", "email", "offline_access"]
-  })
-  baselineScopes!: string[];
-
-  @ApiProperty({
-    type: [String],
-    example: [
-      "https://graph.microsoft.com/User.Read",
-      "https://graph.microsoft.com/Mail.Send"
-    ]
-  })
-  scopes!: string[];
-}
-
-export class ProviderConfigResponseDto {
-  @ApiProperty({ format: "uuid" })
-  tenantId!: string;
-
-  @ApiProperty({ example: "microsoft" })
-  providerKey!: string;
-
-  @ApiProperty({
-    type: [String],
-    example: [
-      "https://graph.microsoft.com/User.Read",
-      "https://graph.microsoft.com/Mail.Send"
-    ]
-  })
-  scopes!: string[];
-}
-
-export class UpdateMicrosoftProviderConfigRequestDto {
-  @ApiProperty({
-    type: [String],
-    example: [
-      "https://graph.microsoft.com/User.Read",
-      "https://graph.microsoft.com/Mail.Send"
-    ]
-  })
-  scopes!: string[];
 }
 
 export class AuthorizeConnectionRequestDto {

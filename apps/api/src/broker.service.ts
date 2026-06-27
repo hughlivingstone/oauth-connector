@@ -6,10 +6,6 @@ import {
   NotFoundException
 } from "@nestjs/common";
 import {
-  MICROSOFT_PROVIDER_KEY,
-  MICROSOFT_GRAPH_ORIGIN
-} from "@oauth-vault/providers";
-import {
   evaluateBrokerTokenPolicy,
   evaluateProxyPolicy,
   stripCallerAuthHeaders
@@ -63,7 +59,7 @@ export class BrokerService {
       await this.auditDenied(auth, connection?.id, policy.reason);
       throw new ForbiddenException(policy.reason);
     }
-    if (!provider) {
+    if (!connection || !provider) {
       await this.auditDenied(auth, connection?.id, "unsupported_provider");
       throw new ForbiddenException("unsupported_provider");
     }
@@ -77,7 +73,7 @@ export class BrokerService {
       connectionId,
       apiKeyId: auth.apiKeyId,
       metadata: {
-        providerKey: provider?.key ?? connection?.providerKey ?? MICROSOFT_PROVIDER_KEY,
+        providerKey: provider.key,
         requiredScopes: body.requiredScopes,
         tokenVersion: token.tokenVersion.version
       }
@@ -86,9 +82,9 @@ export class BrokerService {
     return {
       accessToken: token.accessToken,
       expiresAt: token.expiresAt,
-      providerKey: connection?.providerKey ?? MICROSOFT_PROVIDER_KEY,
+      providerKey: connection.providerKey,
       connectionId,
-      grantedScopes: connection?.grantedScopes ?? []
+      grantedScopes: connection.grantedScopes
     };
   }
 
@@ -141,9 +137,9 @@ export class BrokerService {
       connectionId,
       apiKeyId: auth.apiKeyId,
       metadata: {
-        providerKey: connection?.providerKey ?? MICROSOFT_PROVIDER_KEY,
+        providerKey: connection?.providerKey,
         method: body.method.toUpperCase(),
-        url: MICROSOFT_GRAPH_ORIGIN + "/v1.0/me/sendMail",
+        url: body.url,
         responseStatus: response.status
       }
     });

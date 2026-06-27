@@ -77,6 +77,20 @@ describe("proxy policy", () => {
     ).toBe("proxy_url_not_allowed");
   });
 
+  it("returns a stable denial for providers without proxy support", () => {
+    expect(
+      evaluateProxyPolicy({
+        tenantId: "tenant-1",
+        connection: {
+          ...connection,
+          providerKey: "unknown"
+        },
+        method: "POST",
+        url: "https://api.example.com/send"
+      }).reason
+    ).toBe("unsupported_provider_proxy");
+  });
+
   it("strips caller supplied auth material", () => {
     expect(
       stripCallerAuthHeaders({

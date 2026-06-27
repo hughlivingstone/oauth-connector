@@ -16,6 +16,13 @@ import {
 import { MICROSOFT_CLIENT } from "./microsoft.provider";
 
 export type ProviderRefreshFailureAction = "retry" | "reconnect_required";
+export type ProviderCapability = "oauth" | "refresh" | "proxy";
+
+export interface ProviderScopeMetadata {
+  scope: string;
+  label: string;
+  description?: string;
+}
 
 export interface ProviderAuthorizationUrlInput {
   clientId: string;
@@ -40,10 +47,14 @@ export interface ProviderIdentity {
 
 export interface OAuthProvider {
   key: string;
+  displayName: string;
   clientIdConfigKey: string;
+  clientSecretConfigKey: string;
+  capabilities: readonly ProviderCapability[];
   baselineScopes: readonly string[];
   supportedScopes: readonly string[];
   defaultScopes: readonly string[];
+  scopeMetadata: readonly ProviderScopeMetadata[];
   validateConfigScopes(scopes: string[]): string[];
   resolveAuthorizationScopes(configuredScopes: string[]): string[];
   buildAuthorizationUrl(input: ProviderAuthorizationUrlInput): string;
@@ -54,16 +65,14 @@ export interface OAuthProvider {
   classifyRefreshFailure(error: unknown): ProviderRefreshFailureAction | undefined;
 }
 
+export const OAUTH_PROVIDERS = Symbol("OAUTH_PROVIDERS");
+
 @Injectable()
 export class OAuthProviderRegistry {
   private readonly providers: Map<string, OAuthProvider>;
 
-  constructor(
-    @Inject(MICROSOFT_CLIENT)
-    microsoft: MicrosoftOAuthClient
-  ) {
-    const microsoftProvider = createMicrosoftOAuthProvider(microsoft);
-    this.providers = new Map([[microsoftProvider.key, microsoftProvider]]);
+  constructor(@Inject(OAUTH_PROVIDERS) providers: OAuthProvider[]) {
+    this.providers = new Map(providers.map((provider) => [provider.key, provider]));
   }
 
   get(providerKey: string): OAuthProvider | undefined {
@@ -83,19 +92,36 @@ export class OAuthProviderRegistry {
   }
 
   get refreshableProviderKeys(): string[] {
-    return this.list().map((provider) => provider.key);
+    return this.list()
+      .filter((provider) => provider.capabilities.includes("refresh"))
+      .map((provider) => provider.key);
   }
 }
+
+export const oauthProvidersProvider = {
+  provide: OAUTH_PROVIDERS,
+  inject: [MICROSOFT_CLIENT],
+  useFactory: (microsoft: MicrosoftOAuthClient): OAuthProvider[] => [
+    createMicrosoftOAuthProvider(microsoft)
+  ]
+};
 
 export function createMicrosoftOAuthProvider(
   microsoft: MicrosoftOAuthClient
 ): OAuthProvider {
   return {
     key: MICROSOFT_PROVIDER_KEY,
+    displayName: "Microsoft",
     clientIdConfigKey: "MICROSOFT_CLIENT_ID",
+    clientSecretConfigKey: "MICROSOFT_CLIENT_SECRET",
+    capabilities: ["oauth", "refresh", "proxy"],
     baselineScopes: BASELINE_MICROSOFT_SCOPES,
     supportedScopes: MICROSOFT_OUTLOOK_MAIL_SCOPES,
     defaultScopes: DEFAULT_MICROSOFT_SCOPES,
+    scopeMetadata: MICROSOFT_OUTLOOK_MAIL_SCOPES.map((scope) => ({
+      scope,
+      label: scope.replace("https://graph.microsoft.com/", "")
+    })),
     validateConfigScopes: validateMicrosoftScopes,
     resolveAuthorizationScopes: resolveMicrosoftOAuthScopes,
     buildAuthorizationUrl: buildMicrosoftAuthorizationUrl,

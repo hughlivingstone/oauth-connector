@@ -101,8 +101,9 @@ describe("OpenAPI docs", () => {
         "/v1/admin/tenants/{tenantId}",
         "/v1/admin/tenants/{tenantId}/api-keys",
         "/v1/admin/tenants/{tenantId}/connections",
-        "/v1/admin/providers/microsoft/scopes",
-        "/v1/admin/tenants/{tenantId}/provider-configs/microsoft",
+        "/v1/admin/providers",
+        "/v1/admin/providers/{providerKey}/scopes",
+        "/v1/admin/tenants/{tenantId}/provider-configs/{providerKey}",
         "/v1/connections/authorize",
         "/v1/oauth/callback",
         "/v1/connections",
@@ -141,6 +142,9 @@ describe("OpenAPI docs", () => {
     expect(document.components?.schemas).toHaveProperty("ConnectionResponseDto");
     expect(document.components?.schemas).toHaveProperty("ListTenantsResponseDto");
     expect(document.components?.schemas).toHaveProperty("ApiKeyMetadataResponseDto");
+    expect(document.components?.schemas).toHaveProperty("ListProvidersResponseDto");
+    expect(document.components?.schemas).toHaveProperty("ProviderScopesResponseDto");
+    expect(document.components?.schemas).toHaveProperty("UpdateProviderConfigRequestDto");
     expect(document.components?.schemas).toHaveProperty("AdminLoginRequestDto");
     expect(document.components?.schemas).toHaveProperty("AdminUserResponseDto");
     expect(document.components?.schemas).toHaveProperty("CreateAdminInviteResponseDto");

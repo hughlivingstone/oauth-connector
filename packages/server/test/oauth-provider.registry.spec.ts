@@ -8,13 +8,24 @@ import {
 
 describe("OAuthProviderRegistry", () => {
   it("registers Microsoft as the current refreshable provider", () => {
-    const registry = new OAuthProviderRegistry(createMicrosoftClient() as any);
+    const registry = new OAuthProviderRegistry([
+      createMicrosoftOAuthProvider(createMicrosoftClient() as any)
+    ]);
 
     expect(registry.refreshableProviderKeys).toEqual(["microsoft"]);
     expect(registry.getOrThrow("microsoft")).toMatchObject({
       key: "microsoft",
-      clientIdConfigKey: "MICROSOFT_CLIENT_ID"
+      displayName: "Microsoft",
+      clientIdConfigKey: "MICROSOFT_CLIENT_ID",
+      clientSecretConfigKey: "MICROSOFT_CLIENT_SECRET",
+      capabilities: ["oauth", "refresh", "proxy"]
     });
+  });
+
+  it("throws cleanly for unsupported providers", () => {
+    const registry = new OAuthProviderRegistry([]);
+
+    expect(() => registry.getOrThrow("unknown")).toThrow("Unsupported provider");
   });
 
   it("wraps Microsoft refresh and granted-scope resolution behind provider methods", async () => {

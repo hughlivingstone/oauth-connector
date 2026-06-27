@@ -1,6 +1,6 @@
 # OAuth Token Broker
 
-Open-source OAuth token vault and broker prototype for AI agents. The current implementation supports Microsoft OAuth token storage, refresh, audit events, and a Postgres-backed worker queue.
+Open-source OAuth token vault and broker prototype for AI agents. The current implementation supports provider-based OAuth token storage, refresh, audit events, and a Postgres-backed worker queue. Microsoft is the first built-in provider.
 
 ## Local Smoke Run
 
@@ -75,6 +75,10 @@ GET /v1/admin/tenants
 GET /v1/admin/tenants/:tenantId
 GET /v1/admin/tenants/:tenantId/api-keys
 GET /v1/admin/tenants/:tenantId/connections
+GET /v1/admin/providers
+GET /v1/admin/providers/:providerKey/scopes
+GET /v1/admin/tenants/:tenantId/provider-configs/:providerKey
+PUT /v1/admin/tenants/:tenantId/provider-configs/:providerKey
 ```
 
 On first login, if no admin users exist and `ADMIN_DEFAULT_EMAIL` plus

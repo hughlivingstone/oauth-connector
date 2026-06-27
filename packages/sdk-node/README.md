@@ -2,6 +2,10 @@
 
 Small Node client for the OAuth Vault tenant API-key model.
 
+Microsoft is the first built-in provider, but provider keys are treated as
+strings so additional providers can be added without changing the tenant route
+shape.
+
 ```ts
 import { OAuthVaultClient } from "@oauth-vault/sdk-node";
 
