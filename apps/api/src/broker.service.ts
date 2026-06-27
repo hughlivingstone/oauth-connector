@@ -81,7 +81,7 @@ export class BrokerService {
 
     return {
       accessToken: token.accessToken,
-      expiresAt: token.expiresAt,
+      expiresAt: token.expiresAt ?? null,
       providerKey: connection.providerKey,
       connectionId,
       grantedScopes: connection.grantedScopes
@@ -104,11 +104,14 @@ export class BrokerService {
     const connection = await this.prisma.connection.findUnique({
       where: { id: connectionId }
     });
+    const provider = connection ? this.providers.get(connection.providerKey) : undefined;
     const policy = evaluateProxyPolicy({
       tenantId: auth.tenantId,
       connection,
+      providerKey: connection?.providerKey ?? "",
       method: body.method,
-      url: body.url
+      url: body.url,
+      proxyRules: provider?.proxyRules ?? []
     });
     if (!policy.allowed) {
       await this.auditDenied(auth, connection?.id, policy.reason);
@@ -127,7 +130,7 @@ export class BrokerService {
       headers,
       body: body.body === undefined ? undefined : JSON.stringify(body.body)
     });
-    const responseBody = await parseGraphResponse(response);
+    const responseBody = await parseProviderResponse(response);
 
     await this.audit.write({
       tenantId: auth.tenantId,
@@ -167,7 +170,7 @@ export class BrokerService {
   }
 }
 
-async function parseGraphResponse(response: Response): Promise<unknown> {
+async function parseProviderResponse(response: Response): Promise<unknown> {
   const text = await response.text();
   if (!text) {
     return null;

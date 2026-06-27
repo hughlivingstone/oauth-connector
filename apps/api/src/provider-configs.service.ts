@@ -145,7 +145,8 @@ function formatProviderMetadata(provider: OAuthProvider) {
     baselineScopes: [...provider.baselineScopes],
     defaultScopes: [...provider.defaultScopes],
     supportedScopes: [...provider.supportedScopes],
-    capabilities: [...provider.capabilities]
+    capabilities: [...provider.capabilities],
+    refreshMode: provider.refreshMode
   };
 }
 

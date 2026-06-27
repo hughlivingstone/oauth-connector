@@ -42,6 +42,11 @@ const envSchema = z.object({
   ADMIN_COOKIE_SECURE: booleanFromEnv.default(false),
   MICROSOFT_CLIENT_ID: z.string().min(1).default("local-client-id"),
   MICROSOFT_CLIENT_SECRET: z.string().min(1).default("local-client-secret"),
+  GOOGLE_CLIENT_ID: z.string().min(1).default("local-google-client-id"),
+  GOOGLE_CLIENT_SECRET: z.string().min(1).default("local-google-client-secret"),
+  SLACK_CLIENT_ID: z.string().min(1).default("local-slack-client-id"),
+  SLACK_CLIENT_SECRET: z.string().min(1).default("local-slack-client-secret"),
+  SLACK_TOKEN_ROTATION_MODE: z.enum(["required", "disabled"]).default("required"),
   TOKEN_ENCRYPTION_KEY: z
     .string()
     .optional()
@@ -53,7 +58,14 @@ const envSchema = z.object({
   WORKER_REFRESH_CONCURRENCY: z.coerce.number().int().positive().default(5),
   WORKER_REFRESH_MAX_ATTEMPTS: z.coerce.number().int().nonnegative().default(5),
   WORKER_REFRESH_RETRY_BASE_SECONDS: z.coerce.number().int().nonnegative().default(60),
-  WORKER_REFRESH_RETRY_MAX_SECONDS: z.coerce.number().int().nonnegative().default(3600)
+  WORKER_REFRESH_RETRY_MAX_SECONDS: z.coerce.number().int().nonnegative().default(3600),
+  WORKER_WEBHOOK_BATCH_SIZE: z.coerce.number().int().positive().default(100),
+  WORKER_WEBHOOK_CONCURRENCY: z.coerce.number().int().positive().default(5),
+  WORKER_WEBHOOK_MAX_ATTEMPTS: z.coerce.number().int().nonnegative().default(8),
+  WORKER_WEBHOOK_RETRY_BASE_SECONDS: z.coerce.number().int().nonnegative().default(30),
+  WORKER_WEBHOOK_RETRY_MAX_SECONDS: z.coerce.number().int().nonnegative().default(3600),
+  WORKER_WEBHOOK_LOCK_SECONDS: z.coerce.number().int().positive().default(120),
+  WORKER_WEBHOOK_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000)
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

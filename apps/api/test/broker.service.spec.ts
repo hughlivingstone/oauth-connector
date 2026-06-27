@@ -9,6 +9,15 @@ const auth = {
   prefix: "prefix"
 };
 
+const microsoftProxyRules = [
+  {
+    method: "POST",
+    origin: "https://graph.microsoft.com",
+    path: "/v1.0/me/sendMail",
+    requiredScopes: [MICROSOFT_SEND_MAIL_SCOPE]
+  }
+];
+
 describe("BrokerService", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -170,7 +179,9 @@ function createBrokerFixture(connectionOverrides: Record<string, unknown> = {}) 
   };
   const providers = {
     get: vi.fn((providerKey: string) =>
-      providerKey === "microsoft" ? { key: providerKey } : undefined
+      providerKey === "microsoft"
+        ? { key: providerKey, proxyRules: microsoftProxyRules }
+        : undefined
     )
   };
   return {

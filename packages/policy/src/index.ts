@@ -25,8 +25,17 @@ export interface BrokerTokenPolicyInput {
 export interface ProxyPolicyInput {
   tenantId: string;
   connection?: PolicyConnection | null;
+  providerKey?: string;
   method: string;
   url: string;
+  proxyRules?: readonly ProxyPolicyRule[];
+}
+
+export interface ProxyPolicyRule {
+  method: string;
+  origin: string;
+  path: string;
+  requiredScopes: readonly string[];
 }
 
 export function evaluateBrokerTokenPolicy(input: BrokerTokenPolicyInput): PolicyResult {
@@ -53,22 +62,15 @@ export function evaluateProxyPolicy(input: ProxyPolicyInput): PolicyResult {
   const base = evaluateConnectionPolicy(
     input.tenantId,
     input.connection,
-    input.connection?.providerKey ?? ""
+    input.providerKey ?? input.connection?.providerKey ?? ""
   );
   if (!base.allowed) {
     return base;
   }
 
-  if (input.connection?.providerKey !== "microsoft") {
+  const rules = input.proxyRules ?? [];
+  if (rules.length === 0) {
     return { allowed: false, reason: "unsupported_provider_proxy" };
-  }
-
-  return evaluateMicrosoftProxyPolicy(input);
-}
-
-function evaluateMicrosoftProxyPolicy(input: ProxyPolicyInput): PolicyResult {
-  if (input.method.toUpperCase() !== "POST") {
-    return { allowed: false, reason: "proxy_method_not_allowed" };
   }
 
   let parsed: URL;
@@ -78,17 +80,28 @@ function evaluateMicrosoftProxyPolicy(input: ProxyPolicyInput): PolicyResult {
     return { allowed: false, reason: "proxy_url_invalid" };
   }
 
-  if (
-    parsed.protocol !== "https:" ||
-    parsed.hostname !== "graph.microsoft.com" ||
-    parsed.pathname !== "/v1.0/me/sendMail"
-  ) {
+  if (parsed.protocol !== "https:") {
     return { allowed: false, reason: "proxy_url_not_allowed" };
   }
 
-  const missingScopes = getMissingScopes(input.connection?.grantedScopes ?? [], [
-    MICROSOFT_SEND_MAIL_SCOPE
-  ]);
+  const urlRules = rules.filter(
+    (rule) => rule.origin === parsed.origin && rule.path === parsed.pathname
+  );
+  if (urlRules.length === 0) {
+    return { allowed: false, reason: "proxy_url_not_allowed" };
+  }
+
+  const methodRules = urlRules.filter(
+    (rule) => rule.method.toUpperCase() === input.method.toUpperCase()
+  );
+  if (methodRules.length === 0) {
+    return { allowed: false, reason: "proxy_method_not_allowed" };
+  }
+
+  const missingScopes = getMissingScopes(
+    input.connection?.grantedScopes ?? [],
+    methodRules[0].requiredScopes
+  );
   if (missingScopes.length > 0) {
     return {
       allowed: false,
@@ -99,7 +112,10 @@ function evaluateMicrosoftProxyPolicy(input: ProxyPolicyInput): PolicyResult {
   return { allowed: true };
 }
 
-export function getMissingScopes(grantedScopes: string[], requiredScopes: string[]): string[] {
+export function getMissingScopes(
+  grantedScopes: readonly string[],
+  requiredScopes: readonly string[]
+): string[] {
   const granted = new Set(grantedScopes);
   return Array.from(new Set(requiredScopes)).filter((scope) => !granted.has(scope));
 }

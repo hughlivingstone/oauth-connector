@@ -195,6 +195,7 @@ function createRefreshFixture(input: {
   };
   const provider = {
     key: "microsoft",
+    capabilities: ["oauth", "refresh", "proxy"],
     refresh: microsoft.refresh,
     resolveGrantedScopes: vi.fn((tokenScope: string | undefined, fallbackScopes: string[]) =>
       tokenScope ? tokenScope.split(/\s+/).filter(Boolean) : fallbackScopes

@@ -120,7 +120,7 @@ describe("OAuthService", () => {
       providerKey: "microsoft"
     }));
     const oauthStateUpdate = vi.fn(async () => undefined);
-    const { service } = createOAuthFixture({
+    const { service, oauthWebhooks } = createOAuthFixture({
       providerOverrides: {
         exchangeCode: vi.fn(async () => ({
           accessToken: "access-token",
@@ -182,17 +182,174 @@ describe("OAuthService", () => {
         })
       })
     );
+    expect(oauthWebhooks.enqueueOAuthSuccessTx).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        tenantId: "tenant-1",
+        userId: "user-1",
+        providerKey: "microsoft",
+        connectionId: "connection-1",
+        grantedScopes: ["https://graph.microsoft.com/Mail.Send"]
+      })
+    );
+  });
+
+  it("enqueues a failure webhook when the provider returns an OAuth error", async () => {
+    const state = "opaque-state";
+    const oauthStateUpdate = vi.fn(async () => undefined);
+    const { service, oauthWebhooks } = createOAuthFixture({
+      prismaOverrides: {
+        oAuthState: {
+          findUnique: vi.fn(async () => ({
+            id: "oauth-state-1",
+            tenantId: "tenant-1",
+            userId: "user-db-1",
+            providerKey: "microsoft",
+            stateHash: hashOpaqueState(state),
+            codeVerifier: "code-verifier",
+            requestedScopes: ["https://graph.microsoft.com/Mail.Send"],
+            redirectAfter: "https://app.example.com/done",
+            consumedAt: null,
+            expiresAt: new Date(Date.now() + 60_000),
+            user: { externalId: "user-1" }
+          })),
+          create: vi.fn(async ({ data }: any) => data),
+          update: oauthStateUpdate,
+          updateMany: vi.fn(async () => undefined)
+        },
+        $transaction: vi.fn(async (callback: any) =>
+          callback({
+            oAuthState: {
+              update: oauthStateUpdate
+            }
+          })
+        )
+      }
+    });
+
+    await expect(
+      service.handleCallback({ state, error: "access_denied" })
+    ).resolves.toEqual({
+      redirectTo: "https://app.example.com/done?oauth=error"
+    });
+
+    expect(oauthWebhooks.enqueueOAuthFailureTx).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        tenantId: "tenant-1",
+        userId: "user-1",
+        providerKey: "microsoft",
+        error: "access_denied"
+      })
+    );
+  });
+
+  it("preserves an existing refresh token when callback omits a replacement", async () => {
+    const state = "opaque-state";
+    const tokenExpiresAt = new Date(Date.now() + 3600_000);
+    const currentToken = {
+      id: "token-version-1",
+      tenantId: "tenant-1",
+      connectionId: "connection-1",
+      providerKey: "google",
+      version: 1,
+      current: true,
+      expiresAt: new Date(Date.now() - 60_000)
+    };
+    const tokenVault = {
+      decryptTokenVersion: vi.fn(() => ({
+        accessToken: "old-access-token",
+        refreshToken: "existing-refresh-token",
+        tokenType: "Bearer",
+        expiresAt: currentToken.expiresAt.toISOString(),
+        grantedScopes: ["https://www.googleapis.com/auth/gmail.send"]
+      })),
+      writeNewVersionTx: vi.fn(async () => undefined)
+    };
+    const { service } = createOAuthFixture({
+      providerKey: "google",
+      providerOverrides: {
+        refreshMode: "stable_refresh",
+        exchangeCode: vi.fn(async () => ({
+          accessToken: "access-token",
+          tokenType: "Bearer",
+          expiresAt: tokenExpiresAt,
+          scope: "https://www.googleapis.com/auth/gmail.send"
+        })),
+        getIdentity: vi.fn(async () => ({
+          providerAccountId: "google-user-1",
+          displayName: "user@example.com"
+        })),
+        resolveGrantedScopes: vi.fn(() => [
+          "https://www.googleapis.com/auth/gmail.send"
+        ])
+      },
+      tokenVault,
+      prismaOverrides: {
+        oAuthState: {
+          findUnique: vi.fn(async () => ({
+            id: "oauth-state-1",
+            tenantId: "tenant-1",
+            userId: "user-db-1",
+            providerKey: "google",
+            stateHash: hashOpaqueState(state),
+            codeVerifier: "code-verifier",
+            requestedScopes: ["https://www.googleapis.com/auth/gmail.send"],
+            redirectAfter: null,
+            consumedAt: null,
+            expiresAt: new Date(Date.now() + 60_000),
+            user: { externalId: "user-1" }
+          })),
+          create: vi.fn(async ({ data }: any) => data),
+          update: vi.fn(async () => undefined),
+          updateMany: vi.fn(async () => undefined)
+        },
+        $transaction: vi.fn(async (callback: any) =>
+          callback({
+            connection: {
+              upsert: vi.fn(async () => ({
+                id: "connection-1",
+                tenantId: "tenant-1",
+                providerKey: "google"
+              }))
+            },
+            tokenVersion: {
+              findFirst: vi.fn(async () => currentToken)
+            },
+            oAuthState: {
+              update: vi.fn(async () => undefined)
+            }
+          })
+        )
+      }
+    });
+
+    await service.handleCallback({ state, code: "authorization-code" });
+
+    expect(tokenVault.writeNewVersionTx).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        payload: expect.objectContaining({
+          refreshToken: "existing-refresh-token"
+        })
+      })
+    );
   });
 });
 
 function createOAuthFixture(input: {
+  providerKey?: string;
   connection?: Record<string, unknown> | null;
   providerOverrides?: Record<string, unknown>;
   prismaOverrides?: Record<string, unknown>;
+  tokenVault?: Record<string, unknown>;
+  oauthWebhooks?: Record<string, unknown>;
 } = {}) {
+  const providerKey = input.providerKey ?? "microsoft";
   const provider = {
-    key: "microsoft",
+    key: providerKey,
     clientIdConfigKey: "MICROSOFT_CLIENT_ID",
+    refreshMode: "stable_refresh",
     resolveAuthorizationScopes: vi.fn(resolveMicrosoftOAuthScopes),
     buildAuthorizationUrl: vi.fn(buildMicrosoftAuthorizationUrl),
     exchangeCode: vi.fn(),
@@ -202,7 +359,7 @@ function createOAuthFixture(input: {
   };
   const providers = {
     getOrThrow: vi.fn((providerKey: string) => {
-      if (providerKey !== "microsoft") {
+      if (providerKey !== provider.key) {
         throw new BadRequestException("Unsupported provider");
       }
       return provider;
@@ -238,17 +395,33 @@ function createOAuthFixture(input: {
     }))
   };
   const tokenVault = {
-    writeNewVersionTx: vi.fn(async () => undefined)
+    writeNewVersionTx: vi.fn(async () => undefined),
+    ...(input.tokenVault ?? {})
   };
   const audit = { write: vi.fn(async () => undefined) };
+  const oauthWebhooks = {
+    enqueueOAuthSuccessTx: vi.fn(async () => undefined),
+    enqueueOAuthFailureTx: vi.fn(async () => undefined),
+    ...(input.oauthWebhooks ?? {})
+  };
   const service = new OAuthService(
     config as any,
     prisma as any,
     providerConfigs as any,
     tokenVault as any,
     audit as any,
+    oauthWebhooks as any,
     providers as any
   );
 
-  return { service, prisma, provider, providers, providerConfigs, tokenVault, audit };
+  return {
+    service,
+    prisma,
+    provider,
+    providers,
+    providerConfigs,
+    tokenVault,
+    audit,
+    oauthWebhooks
+  };
 }

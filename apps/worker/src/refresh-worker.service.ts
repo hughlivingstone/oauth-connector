@@ -1,6 +1,7 @@
 import { Inject, Injectable, OnModuleDestroy } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
+  OAuthWebhookService,
   OAuthProviderRegistry,
   PrismaService,
   RETRYABLE_REFRESH_STATUS,
@@ -16,10 +17,15 @@ import type {
 } from "pg-boss";
 
 export const REFRESH_CONNECTION_QUEUE = "refresh.connection";
+export const WEBHOOK_DELIVERY_QUEUE = "webhook.delivery";
 export const PG_BOSS_FACTORY = Symbol("PG_BOSS_FACTORY");
 
 export interface RefreshConnectionJob {
   connectionId: string;
+}
+
+export interface WebhookDeliveryJob {
+  deliveryId: string;
 }
 
 export interface PgBossLike {
@@ -63,6 +69,8 @@ export class RefreshWorkerService implements OnModuleDestroy {
     private readonly prisma: PrismaService,
     @Inject(TokenRefreshService)
     private readonly refresh: TokenRefreshService,
+    @Inject(OAuthWebhookService)
+    private readonly webhooks: OAuthWebhookService,
     @Inject(OAuthProviderRegistry)
     private readonly providers: OAuthProviderRegistry,
     @Inject(PG_BOSS_FACTORY)
@@ -100,11 +108,29 @@ export class RefreshWorkerService implements OnModuleDestroy {
         }
       }
     );
+    await boss.createQueue(WEBHOOK_DELIVERY_QUEUE, {
+      policy: "stately",
+      retryLimit: 0,
+      expireInSeconds: 60
+    });
+    await boss.work<WebhookDeliveryJob>(
+      WEBHOOK_DELIVERY_QUEUE,
+      {
+        localConcurrency: this.webhookConcurrency,
+        batchSize: this.webhookConcurrency,
+        pollingIntervalSeconds: 2
+      },
+      async (jobs) => {
+        for (const job of jobs) {
+          await this.handleWebhookDeliveryJob(job.data);
+        }
+      }
+    );
 
     this.boss = boss;
-    await this.scanDueConnections();
+    await this.scanDueWork();
     this.scanTimer = setInterval(
-      () => void this.scanDueConnections().catch((error) => console.error(error)),
+      () => void this.scanDueWork().catch((error) => console.error(error)),
       this.scanIntervalSeconds * 1000
     );
   }
@@ -129,6 +155,26 @@ export class RefreshWorkerService implements OnModuleDestroy {
         REFRESH_CONNECTION_QUEUE,
         { connectionId },
         this.refreshJobOptions(connectionId)
+      );
+      if (jobId) {
+        enqueued += 1;
+      }
+    }
+    return enqueued;
+  }
+
+  async scanDueWebhookDeliveries(now = new Date()): Promise<number> {
+    const boss = this.requireBoss();
+    const deliveryIds = await this.webhooks.findDueDeliveryIds(
+      now,
+      this.webhookBatchSize
+    );
+    let enqueued = 0;
+    for (const deliveryId of deliveryIds) {
+      const jobId = await boss.send(
+        WEBHOOK_DELIVERY_QUEUE,
+        { deliveryId },
+        this.webhookJobOptions(deliveryId)
       );
       if (jobId) {
         enqueued += 1;
@@ -191,6 +237,13 @@ export class RefreshWorkerService implements OnModuleDestroy {
     });
   }
 
+  async handleWebhookDeliveryJob(data: WebhookDeliveryJob): Promise<void> {
+    if (!data.deliveryId) {
+      return;
+    }
+    await this.webhooks.deliver(data.deliveryId);
+  }
+
   private refreshJobOptions(connectionId: string): SendOptions {
     return {
       singletonKey: connectionId,
@@ -201,6 +254,20 @@ export class RefreshWorkerService implements OnModuleDestroy {
       retryDelayMax: this.retryMaxSeconds,
       expireInSeconds: 60
     };
+  }
+
+  private webhookJobOptions(deliveryId: string): SendOptions {
+    return {
+      singletonKey: deliveryId,
+      singletonSeconds: this.scanIntervalSeconds,
+      retryLimit: 0,
+      expireInSeconds: 60
+    };
+  }
+
+  private async scanDueWork(): Promise<void> {
+    await this.scanDueConnections();
+    await this.scanDueWebhookDeliveries();
   }
 
   private requireBoss(): PgBossLike {
@@ -232,5 +299,13 @@ export class RefreshWorkerService implements OnModuleDestroy {
 
   private get retryMaxSeconds(): number {
     return this.config.get<number>("WORKER_REFRESH_RETRY_MAX_SECONDS") ?? 3600;
+  }
+
+  private get webhookBatchSize(): number {
+    return this.config.get<number>("WORKER_WEBHOOK_BATCH_SIZE") ?? 100;
+  }
+
+  private get webhookConcurrency(): number {
+    return this.config.get<number>("WORKER_WEBHOOK_CONCURRENCY") ?? 5;
   }
 }

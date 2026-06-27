@@ -99,6 +99,9 @@ export class TokenRefreshService {
             };
           }
 
+          if (!provider.capabilities.includes("refresh")) {
+            throw new ForbiddenException("Connection cannot be refreshed");
+          }
           if (!payload.refreshToken) {
             throw new MissingRefreshTokenError();
           }
@@ -121,9 +124,10 @@ export class TokenRefreshService {
               accessToken: token.accessToken,
               refreshToken: token.refreshToken ?? payload.refreshToken,
               tokenType: token.tokenType ?? payload.tokenType,
-              expiresAt: token.expiresAt.toISOString(),
+              expiresAt: token.expiresAt?.toISOString(),
               grantedScopes,
-              providerAccountId: payload.providerAccountId
+              providerAccountId: payload.providerAccountId,
+              providerMetadata: token.providerMetadata ?? payload.providerMetadata
             }
           });
 
@@ -131,8 +135,8 @@ export class TokenRefreshService {
             where: { id: connection.id },
             data: {
               grantedScopes,
-              expiresAt: token.expiresAt,
-              refreshAfter: computeRefreshAfter(token.expiresAt),
+              expiresAt: token.expiresAt ?? null,
+              refreshAfter: token.expiresAt ? computeRefreshAfter(token.expiresAt) : null,
               lastRefreshAt: new Date(),
               reconnectRequiredAt: null,
               refreshFailureCount: 0,

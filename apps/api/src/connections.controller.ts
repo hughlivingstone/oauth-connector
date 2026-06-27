@@ -37,7 +37,7 @@ export class ConnectionsController {
   @UseGuards(TenantAuthGuard)
   @ApiOperation({ summary: "List tenant connections" })
   @ApiQuery({ name: "userId", required: false })
-  @ApiQuery({ name: "providerKey", required: false, example: "microsoft" })
+  @ApiQuery({ name: "providerKey", required: false, example: "slack" })
   @ApiOkResponse({ type: ListConnectionsResponseDto })
   async listConnections(
     @Req() request: TenantAuthenticatedRequest,

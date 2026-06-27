@@ -31,18 +31,28 @@ enum AdminUserStatus {
   DISABLED
 }
 
+enum WebhookDeliveryStatus {
+  PENDING
+  DELIVERING
+  DELIVERED
+  FAILED
+  DISABLED
+}
+
 model Tenant {
-  id              String           @id @default(uuid()) @db.Uuid
-  name            String?
-  createdAt       DateTime         @default(now()) @map("created_at")
-  updatedAt       DateTime         @updatedAt @map("updated_at")
-  users           User[]
-  apiKeys         ApiKey[]
-  providerConfigs ProviderConfig[]
-  oauthStates     OAuthState[]
-  connections     Connection[]
-  tokenVersions   TokenVersion[]
-  auditEvents     AuditEvent[]
+  id                  String                @id @default(uuid()) @db.Uuid
+  name                String?
+  createdAt           DateTime              @default(now()) @map("created_at")
+  updatedAt           DateTime              @updatedAt @map("updated_at")
+  users               User[]
+  apiKeys             ApiKey[]
+  providerConfigs     ProviderConfig[]
+  oauthStates         OAuthState[]
+  connections         Connection[]
+  tokenVersions       TokenVersion[]
+  auditEvents         AuditEvent[]
+  oauthWebhookConfig  OAuthWebhookConfig?
+  webhookDeliveries   WebhookDelivery[]
 
   @@map("tenants")
 }
@@ -161,6 +171,43 @@ model TokenVersion {
   @@index([tenantId, providerKey])
   @@index([connectionId, current])
   @@map("token_versions")
+}
+
+model OAuthWebhookConfig {
+  id               String   @id @default(uuid()) @db.Uuid
+  tenantId         String   @unique @map("tenant_id") @db.Uuid
+  url              String
+  enabled          Boolean  @default(true)
+  secretAlgorithm  String   @map("secret_algorithm")
+  secretCiphertext String   @map("secret_ciphertext")
+  secretNonce      String   @map("secret_nonce")
+  secretAuthTag    String   @map("secret_auth_tag")
+  secretAad        String   @map("secret_aad")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+  tenant           Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@map("oauth_webhook_configs")
+}
+
+model WebhookDelivery {
+  id             String                @id @default(uuid()) @db.Uuid
+  tenantId       String                @map("tenant_id") @db.Uuid
+  type           String
+  payload        Json
+  status         WebhookDeliveryStatus @default(PENDING)
+  attemptCount   Int                   @default(0) @map("attempt_count")
+  nextAttemptAt  DateTime              @default(now()) @map("next_attempt_at")
+  lockedUntil    DateTime?             @map("locked_until")
+  lastError      String?               @map("last_error")
+  deliveredAt    DateTime?             @map("delivered_at")
+  createdAt      DateTime              @default(now()) @map("created_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+  tenant         Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status])
+  @@index([status, nextAttemptAt])
+  @@map("webhook_deliveries")
 }
 
 model AdminUser {

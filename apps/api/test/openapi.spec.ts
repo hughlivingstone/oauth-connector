@@ -2,6 +2,7 @@ import "reflect-metadata";
 import { Module, type INestApplication } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
+import { OAuthWebhookService } from "@oauth-vault/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { AdminAuthController } from "../src/admin-auth.controller";
 import { AdminAuthService } from "../src/admin-auth.service";
@@ -44,6 +45,7 @@ import { TenantsService } from "../src/tenants.service";
     { provide: ApiKeysService, useValue: {} },
     { provide: AdminAuthService, useValue: {} },
     { provide: ProviderConfigsService, useValue: {} },
+    { provide: OAuthWebhookService, useValue: {} },
     { provide: OAuthService, useValue: {} },
     { provide: ConnectionsService, useValue: {} },
     { provide: BrokerService, useValue: {} },
@@ -104,6 +106,8 @@ describe("OpenAPI docs", () => {
         "/v1/admin/providers",
         "/v1/admin/providers/{providerKey}/scopes",
         "/v1/admin/tenants/{tenantId}/provider-configs/{providerKey}",
+        "/v1/admin/tenants/{tenantId}/oauth-webhook",
+        "/v1/admin/tenants/{tenantId}/oauth-webhook/rotate-secret",
         "/v1/connections/authorize",
         "/v1/oauth/callback",
         "/v1/connections",
@@ -145,6 +149,8 @@ describe("OpenAPI docs", () => {
     expect(document.components?.schemas).toHaveProperty("ListProvidersResponseDto");
     expect(document.components?.schemas).toHaveProperty("ProviderScopesResponseDto");
     expect(document.components?.schemas).toHaveProperty("UpdateProviderConfigRequestDto");
+    expect(document.components?.schemas).toHaveProperty("UpdateOAuthWebhookConfigRequestDto");
+    expect(document.components?.schemas).toHaveProperty("OAuthWebhookConfigResponseDto");
     expect(document.components?.schemas).toHaveProperty("AdminLoginRequestDto");
     expect(document.components?.schemas).toHaveProperty("AdminUserResponseDto");
     expect(document.components?.schemas).toHaveProperty("CreateAdminInviteResponseDto");

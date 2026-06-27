@@ -9,6 +9,7 @@ import { ConfigService } from "@nestjs/config";
 import {
   AuditService,
   OAuthProviderRegistry,
+  OAuthWebhookService,
   PrismaService,
   TokenVaultService,
   computeRefreshAfter
@@ -30,6 +31,8 @@ export class OAuthService {
     private readonly tokenVault: TokenVaultService,
     @Inject(AuditService)
     private readonly audit: AuditService,
+    @Inject(OAuthWebhookService)
+    private readonly oauthWebhooks: OAuthWebhookService,
     @Inject(OAuthProviderRegistry)
     private readonly providers: OAuthProviderRegistry
   ) {}
@@ -170,9 +173,17 @@ export class OAuthService {
     }
 
     if (query.error) {
-      await this.prisma.oAuthState.update({
-        where: { id: oauthState.id },
-        data: { consumedAt: new Date() }
+      await this.prisma.$transaction(async (tx) => {
+        await tx.oAuthState.update({
+          where: { id: oauthState.id },
+          data: { consumedAt: new Date() }
+        });
+        await this.oauthWebhooks.enqueueOAuthFailureTx(tx, {
+          tenantId: oauthState.tenantId,
+          userId: oauthState.user.externalId,
+          providerKey: oauthState.providerKey,
+          error: query.error ?? "provider_error"
+        });
       });
       await this.audit.write({
         tenantId: oauthState.tenantId,
@@ -189,9 +200,22 @@ export class OAuthService {
     }
 
     if (!query.code) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.oAuthState.update({
+          where: { id: oauthState.id },
+          data: { consumedAt: new Date() }
+        });
+        await this.oauthWebhooks.enqueueOAuthFailureTx(tx, {
+          tenantId: oauthState.tenantId,
+          userId: oauthState.user.externalId,
+          providerKey: oauthState.providerKey,
+          error: "missing_code"
+        });
+      });
       throw new BadRequestException("Missing OAuth code");
     }
 
+    let connectionCommitted = false;
     try {
       const redirectUri = `${this.config.getOrThrow<string>("PUBLIC_API_URL")}/v1/oauth/callback`;
       const provider = this.providers.getOrThrow(oauthState.providerKey);
@@ -205,6 +229,14 @@ export class OAuthService {
         token.scope,
         oauthState.requestedScopes
       );
+      let preservedRefreshTokenAudit:
+        | {
+            tenantId: string;
+            providerKey: string;
+            connectionId: string;
+            tokenVersion: number;
+          }
+        | undefined;
 
       const connection = await this.prisma.$transaction(async (tx) => {
         const upserted = await tx.connection.upsert({
@@ -224,8 +256,8 @@ export class OAuthService {
             grantedScopes,
             status: "ACTIVE",
             scopeUpdateAvailable: false,
-            expiresAt: token.expiresAt,
-            refreshAfter: computeRefreshAfter(token.expiresAt)
+            expiresAt: token.expiresAt ?? null,
+            refreshAfter: token.expiresAt ? computeRefreshAfter(token.expiresAt) : null
           },
           update: {
             providerAccountId: identity.providerAccountId ?? oauthState.user.externalId,
@@ -235,10 +267,33 @@ export class OAuthService {
             scopeUpdateAvailable: false,
             reconnectRequiredAt: null,
             refreshFailureCount: 0,
-            expiresAt: token.expiresAt,
-            refreshAfter: computeRefreshAfter(token.expiresAt)
+            expiresAt: token.expiresAt ?? null,
+            refreshAfter: token.expiresAt ? computeRefreshAfter(token.expiresAt) : null
           }
         });
+
+        let refreshToken = token.refreshToken;
+        if (!refreshToken) {
+          const current = await tx.tokenVersion.findFirst({
+            where: {
+              connectionId: upserted.id,
+              current: true
+            }
+          });
+          if (current) {
+            const previousPayload = this.tokenVault.decryptTokenVersion(current);
+            refreshToken = previousPayload.refreshToken;
+            preservedRefreshTokenAudit = {
+              tenantId: current.tenantId,
+              providerKey: current.providerKey,
+              connectionId: current.connectionId,
+              tokenVersion: current.version
+            };
+          }
+        }
+        if (provider.refreshMode !== "none" && token.expiresAt && !refreshToken) {
+          throw new BadRequestException("Provider did not return a refresh token");
+        }
 
         await this.tokenVault.writeNewVersionTx(tx, {
           tenantId: oauthState.tenantId,
@@ -247,11 +302,12 @@ export class OAuthService {
           expiresAt: token.expiresAt,
           payload: {
             accessToken: token.accessToken,
-            refreshToken: token.refreshToken,
+            refreshToken,
             tokenType: token.tokenType,
-            expiresAt: token.expiresAt.toISOString(),
+            expiresAt: token.expiresAt?.toISOString(),
             grantedScopes,
-            providerAccountId: identity.providerAccountId
+            providerAccountId: identity.providerAccountId,
+            providerMetadata: token.providerMetadata
           }
         });
 
@@ -260,9 +316,31 @@ export class OAuthService {
           data: { consumedAt: new Date() }
         });
 
+        await this.oauthWebhooks.enqueueOAuthSuccessTx(tx, {
+          tenantId: oauthState.tenantId,
+          userId: oauthState.user.externalId,
+          providerKey: oauthState.providerKey,
+          connectionId: upserted.id,
+          grantedScopes
+        });
+
         return upserted;
       });
+      connectionCommitted = true;
 
+      if (preservedRefreshTokenAudit) {
+        await this.audit.write({
+          tenantId: preservedRefreshTokenAudit.tenantId,
+          actorType: "system",
+          eventType: "token.decrypted",
+          connectionId: preservedRefreshTokenAudit.connectionId,
+          metadata: {
+            providerKey: preservedRefreshTokenAudit.providerKey,
+            tokenVersion: preservedRefreshTokenAudit.tokenVersion,
+            reason: "preserve_refresh_token"
+          }
+        });
+      }
       await this.audit.write({
         tenantId: oauthState.tenantId,
         actorType: "provider",
@@ -280,7 +358,7 @@ export class OAuthService {
         connectionId: connection.id,
         metadata: {
           providerKey: oauthState.providerKey,
-          expiresAt: token.expiresAt.toISOString()
+          expiresAt: token.expiresAt?.toISOString()
         }
       });
 
@@ -289,20 +367,30 @@ export class OAuthService {
         redirectTo: withOAuthResult(oauthState.redirectAfter, "success")
       };
     } catch (error) {
-      await this.prisma.oAuthState.updateMany({
-        where: {
-          id: oauthState.id,
-          consumedAt: null
-        },
-        data: { consumedAt: new Date() }
-      });
+      if (!connectionCommitted) {
+        await this.prisma.$transaction(async (tx) => {
+          await tx.oAuthState.updateMany({
+            where: {
+              id: oauthState.id,
+              consumedAt: null
+            },
+            data: { consumedAt: new Date() }
+          });
+          await this.oauthWebhooks.enqueueOAuthFailureTx(tx, {
+            tenantId: oauthState.tenantId,
+            userId: oauthState.user.externalId,
+            providerKey: oauthState.providerKey,
+            error: oauthCallbackErrorName(error)
+          });
+        });
+      }
       await this.audit.write({
         tenantId: oauthState.tenantId,
         actorType: "provider",
         eventType: "oauth.failure",
         metadata: {
           providerKey: oauthState.providerKey,
-          error: error instanceof Error ? error.name : "unknown_error"
+          error: oauthCallbackErrorName(error)
         }
       });
       throw error;
@@ -312,6 +400,10 @@ export class OAuthService {
 
 export function hashOpaqueState(state: string): string {
   return createHash("sha256").update(state).digest("hex");
+}
+
+function oauthCallbackErrorName(error: unknown): string {
+  return error instanceof Error ? error.name : "unknown_error";
 }
 
 function withOAuthResult(redirectAfter: string | null, result: "success" | "error") {

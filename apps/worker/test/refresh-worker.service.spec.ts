@@ -2,11 +2,12 @@ import { RETRYABLE_REFRESH_STATUS } from "@oauth-vault/server";
 import { describe, expect, it, vi } from "vitest";
 import {
   REFRESH_CONNECTION_QUEUE,
-  RefreshWorkerService
+  RefreshWorkerService,
+  WEBHOOK_DELIVERY_QUEUE
 } from "../src/refresh-worker.service";
 
 describe("RefreshWorkerService", () => {
-  it("enqueues due active and retryable Microsoft connections and respects batch size", async () => {
+  it("enqueues due active and retryable refreshable-provider connections and respects batch size", async () => {
     const now = new Date("2026-06-22T10:00:00.000Z");
     const { service, boss, prisma } = createWorkerFixture({
       connections: [
@@ -27,7 +28,7 @@ describe("RefreshWorkerService", () => {
     expect(prisma.connection.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          providerKey: { in: ["microsoft"] },
+          providerKey: { in: ["microsoft", "google", "slack"] },
           status: { in: ["ACTIVE", RETRYABLE_REFRESH_STATUS] },
           refreshAfter: { lte: now }
         }),
@@ -75,6 +76,26 @@ describe("RefreshWorkerService", () => {
       actorType: "worker"
     });
   });
+
+  it("enqueues due webhook deliveries and delivers webhook jobs", async () => {
+    const now = new Date("2026-06-22T10:00:00.000Z");
+    const { service, boss, webhooks } = createWorkerFixture({
+      webhookDeliveryIds: ["delivery-1", "delivery-2"]
+    });
+    (service as any).boss = boss;
+
+    await expect(service.scanDueWebhookDeliveries(now)).resolves.toBe(2);
+
+    expect(webhooks.findDueDeliveryIds).toHaveBeenCalledWith(now, 100);
+    expect(boss.send).toHaveBeenCalledWith(
+      WEBHOOK_DELIVERY_QUEUE,
+      { deliveryId: "delivery-1" },
+      expect.objectContaining({ singletonKey: "delivery-1" })
+    );
+
+    await service.handleWebhookDeliveryJob({ deliveryId: "delivery-1" });
+    expect(webhooks.deliver).toHaveBeenCalledWith("delivery-1");
+  });
 });
 
 function createWorkerFixture(input: {
@@ -85,6 +106,7 @@ function createWorkerFixture(input: {
     refreshAfter: Date | null;
   }>;
   config?: Record<string, number | string>;
+  webhookDeliveryIds?: string[];
 } = {}) {
   const configValues = {
     DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/oauth_vault",
@@ -95,6 +117,8 @@ function createWorkerFixture(input: {
     WORKER_REFRESH_MAX_ATTEMPTS: 5,
     WORKER_REFRESH_RETRY_BASE_SECONDS: 60,
     WORKER_REFRESH_RETRY_MAX_SECONDS: 3600,
+    WORKER_WEBHOOK_BATCH_SIZE: 100,
+    WORKER_WEBHOOK_CONCURRENCY: 5,
     ...input.config
   };
   const config = {
@@ -130,17 +154,25 @@ function createWorkerFixture(input: {
   const refresh = {
     ensureFreshToken: vi.fn(async () => undefined)
   };
+  const webhooks = {
+    findDueDeliveryIds: vi.fn(async () => input.webhookDeliveryIds ?? []),
+    deliver: vi.fn(async () => undefined)
+  };
   const providers = {
-    refreshableProviderKeys: ["microsoft"],
+    refreshableProviderKeys: ["microsoft", "google", "slack"],
     get: vi.fn((providerKey: string) =>
-      providerKey === "microsoft" ? { key: providerKey } : undefined
+      ["microsoft", "google", "slack"].includes(providerKey)
+        ? { key: providerKey }
+        : undefined
     )
   };
   const boss = {
     start: vi.fn(async () => undefined),
     stop: vi.fn(async () => undefined),
     createQueue: vi.fn(async () => undefined),
-    send: vi.fn(async (_name: string, data: any) => `job-${data.connectionId}`),
+    send: vi.fn(
+      async (_name: string, data: any) => `job-${data.connectionId ?? data.deliveryId}`
+    ),
     work: vi.fn(async () => "worker-1"),
     on: vi.fn()
   };
@@ -148,10 +180,11 @@ function createWorkerFixture(input: {
     config as any,
     prisma as any,
     refresh as any,
+    webhooks as any,
     providers as any,
     () => boss as any
   );
-  return { service, boss, prisma, refresh, providers };
+  return { service, boss, prisma, refresh, webhooks, providers };
 }
 
 function dueConnection(

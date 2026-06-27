@@ -1,24 +1,66 @@
-import { MicrosoftOAuthError } from "@oauth-vault/providers";
+import {
+  GoogleOAuthError,
+  MicrosoftOAuthError,
+  SlackOAuthError
+} from "@oauth-vault/providers";
 import { describe, expect, it, vi } from "vitest";
 import {
   OAuthProviderRegistry,
+  classifyGoogleRefreshFailure,
   classifyMicrosoftRefreshFailure,
-  createMicrosoftOAuthProvider
+  classifySlackRefreshFailure,
+  createGoogleOAuthProvider,
+  createMicrosoftOAuthProvider,
+  createSlackOAuthProvider
 } from "../src";
 
 describe("OAuthProviderRegistry", () => {
-  it("registers Microsoft as the current refreshable provider", () => {
+  it("registers Microsoft, Google, and Slack as refreshable providers", () => {
     const registry = new OAuthProviderRegistry([
-      createMicrosoftOAuthProvider(createMicrosoftClient() as any)
+      createMicrosoftOAuthProvider(createMicrosoftClient() as any),
+      createGoogleOAuthProvider(createGoogleClient() as any),
+      createSlackOAuthProvider(createSlackClient() as any)
     ]);
 
-    expect(registry.refreshableProviderKeys).toEqual(["microsoft"]);
+    expect(registry.refreshableProviderKeys).toEqual(["microsoft", "google", "slack"]);
     expect(registry.getOrThrow("microsoft")).toMatchObject({
       key: "microsoft",
       displayName: "Microsoft",
       clientIdConfigKey: "MICROSOFT_CLIENT_ID",
       clientSecretConfigKey: "MICROSOFT_CLIENT_SECRET",
-      capabilities: ["oauth", "refresh", "proxy"]
+      capabilities: ["oauth", "refresh", "proxy"],
+      refreshMode: "stable_refresh",
+      proxyRules: [
+        expect.objectContaining({
+          path: "/v1.0/me/sendMail"
+        })
+      ]
+    });
+    expect(registry.getOrThrow("google")).toMatchObject({
+      key: "google",
+      displayName: "Google",
+      clientIdConfigKey: "GOOGLE_CLIENT_ID",
+      clientSecretConfigKey: "GOOGLE_CLIENT_SECRET",
+      capabilities: ["oauth", "refresh", "proxy"],
+      refreshMode: "stable_refresh",
+      proxyRules: [
+        expect.objectContaining({
+          path: "/gmail/v1/users/me/messages/send"
+        })
+      ]
+    });
+    expect(registry.getOrThrow("slack")).toMatchObject({
+      key: "slack",
+      displayName: "Slack",
+      clientIdConfigKey: "SLACK_CLIENT_ID",
+      clientSecretConfigKey: "SLACK_CLIENT_SECRET",
+      capabilities: ["oauth", "refresh", "proxy"],
+      refreshMode: "rotating_refresh",
+      proxyRules: [
+        expect.objectContaining({
+          path: "/api/chat.postMessage"
+        })
+      ]
     });
   });
 
@@ -56,6 +98,26 @@ describe("OAuthProviderRegistry", () => {
       "retry"
     );
   });
+
+  it("classifies Google and Slack reconnect-required refresh failures", () => {
+    expect(
+      classifyGoogleRefreshFailure(
+        new GoogleOAuthError("invalid grant", 400, "invalid_grant")
+      )
+    ).toBe("reconnect_required");
+    expect(classifyGoogleRefreshFailure(new GoogleOAuthError("busy", 429))).toBe(
+      "retry"
+    );
+
+    expect(
+      classifySlackRefreshFailure(
+        new SlackOAuthError("revoked", 200, "token_revoked")
+      )
+    ).toBe("reconnect_required");
+    expect(classifySlackRefreshFailure(new SlackOAuthError("busy", 429))).toBe(
+      "retry"
+    );
+  });
 });
 
 function createMicrosoftClient() {
@@ -69,5 +131,34 @@ function createMicrosoftClient() {
     })),
     exchangeCode: vi.fn(),
     getMe: vi.fn()
+  };
+}
+
+function createGoogleClient() {
+  return {
+    refresh: vi.fn(async () => ({
+      accessToken: "access-token",
+      refreshToken: "refresh-token-2",
+      tokenType: "Bearer",
+      expiresAt: new Date("2026-06-18T12:00:00.000Z"),
+      scope: "https://www.googleapis.com/auth/gmail.send"
+    })),
+    exchangeCode: vi.fn(),
+    getMe: vi.fn()
+  };
+}
+
+function createSlackClient() {
+  return {
+    tokenRotationMode: "required",
+    refresh: vi.fn(async () => ({
+      accessToken: "access-token",
+      refreshToken: "refresh-token-2",
+      tokenType: "bot",
+      expiresAt: new Date("2026-06-18T12:00:00.000Z"),
+      scope: "bot:chat:write"
+    })),
+    exchangeCode: vi.fn(),
+    getIdentity: vi.fn()
   };
 }

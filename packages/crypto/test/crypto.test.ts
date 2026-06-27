@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  decryptSecretValue,
   decryptTokenPayload,
+  encryptSecretValue,
   encryptTokenPayload,
   normalizeAes256Key,
   redactSensitive
@@ -45,6 +47,24 @@ describe("token encryption", () => {
 
     expect(() =>
       decryptTokenPayload(encrypted, key, { ...context, tenantId: "other-tenant" })
+    ).toThrow(/AAD mismatch/);
+  });
+
+  it("round trips encrypted secret values with separate AAD", () => {
+    const secretContext = {
+      tenantId: "tenant-1",
+      purpose: "oauth_webhook_signing_secret",
+      subjectId: "webhook-config-1"
+    };
+    const encrypted = encryptSecretValue("signing-secret", key, secretContext);
+
+    expect(encrypted.ciphertext).not.toContain("signing-secret");
+    expect(decryptSecretValue(encrypted, key, secretContext)).toBe("signing-secret");
+    expect(() =>
+      decryptSecretValue(encrypted, key, {
+        ...secretContext,
+        subjectId: "other-config"
+      })
     ).toThrow(/AAD mismatch/);
   });
 

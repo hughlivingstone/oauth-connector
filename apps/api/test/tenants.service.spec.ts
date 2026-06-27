@@ -74,6 +74,16 @@ describe("TenantsService", () => {
             tenantId: "tenant-created",
             providerKey: "microsoft",
             scopes: ["https://graph.microsoft.com/User.Read"]
+          },
+          {
+            tenantId: "tenant-created",
+            providerKey: "google",
+            scopes: ["https://www.googleapis.com/auth/gmail.send"]
+          },
+          {
+            tenantId: "tenant-created",
+            providerKey: "slack",
+            scopes: ["bot:chat:write"]
           }
         ]
       })
@@ -84,13 +94,23 @@ describe("TenantsService", () => {
           tenantId: "tenant-created",
           providerKey: "microsoft",
           scopes: ["https://graph.microsoft.com/User.Read"]
+        },
+        {
+          tenantId: "tenant-created",
+          providerKey: "google",
+          scopes: ["https://www.googleapis.com/auth/gmail.send"]
+        },
+        {
+          tenantId: "tenant-created",
+          providerKey: "slack",
+          scopes: ["bot:chat:write"]
         }
       ]
     });
     expect(audit.write).toHaveBeenCalledWith(
       expect.objectContaining({
         eventType: "tenant.created",
-        metadata: { defaultProviders: ["microsoft"] }
+        metadata: { defaultProviders: ["microsoft", "google", "slack"] }
       })
     );
   });
@@ -127,7 +147,7 @@ function createTenantsFixture() {
       }))
     },
     providerConfig: {
-      createMany: vi.fn(async () => ({ count: 1 }))
+      createMany: vi.fn(async ({ data }: any) => ({ count: data.length }))
     },
     $transaction: vi.fn(async (callback: any) => callback(prisma))
   };
@@ -136,6 +156,14 @@ function createTenantsFixture() {
       {
         key: "microsoft",
         defaultScopes: ["https://graph.microsoft.com/User.Read"]
+      },
+      {
+        key: "google",
+        defaultScopes: ["https://www.googleapis.com/auth/gmail.send"]
+      },
+      {
+        key: "slack",
+        defaultScopes: ["bot:chat:write"]
       }
     ])
   };

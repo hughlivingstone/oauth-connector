@@ -609,6 +609,251 @@ Security backlog:
 - Secret scanning in CI.
 - External security review before any production positioning.
 
+## Next Provider Expansion: Slack And Google
+
+Goal:
+
+Add Slack and Google without creating second-class provider paths. OAuth start/callback,
+token vault writes, refresh, reconnect, broker token issuance, provider config, OpenAPI,
+and SDK responses should continue to call provider-agnostic interfaces. Provider-specific
+logic should live in the provider package and server registry wiring.
+
+### Current Abstraction Fit
+
+The current provider shape is already close:
+
+- `OAuthProvider` owns provider key, display name, config keys, capabilities, baseline
+  scopes, supported scopes, defaults, scope metadata, scope validation, authorization URL
+  building, code exchange, refresh, identity lookup, granted-scope normalization, and
+  refresh-failure classification.
+- `ProviderConfig.scopes`, `OAuthState.requestedScopes`, and `Connection.grantedScopes`
+  are provider-normalized string arrays. Keep that model.
+- `OAuthService`, `TokenRefreshService`, `ProviderConfigsService`, and `BrokerService`
+  should not gain `if provider === "google"` or `if provider === "slack"` branches.
+
+The main abstraction gap is proxy policy. `packages/policy` currently has a
+Microsoft-specific proxy branch. Before adding Slack and Google proxy support, move
+allowed proxy routes into provider definitions and make the policy package evaluate
+generic route rules.
+
+### Phase 1: Provider Contract Hardening
+
+1. Split provider code by provider.
+   - Move Microsoft-specific constants, scope helpers, URL builders, and client code out of
+     `packages/providers/src/index.ts` into provider-specific modules.
+   - Keep `index.ts` as the public export barrel so existing imports continue to work.
+   - Keep PKCE helpers shared.
+
+2. Add provider-owned proxy rules.
+   - Add a generic `ProviderProxyRule` type with method, origin, path matcher, required
+     scopes, and optional content-type handling.
+   - Add `proxyRules` to `OAuthProvider`.
+   - Change `BrokerService.proxy` to fetch the provider and pass its rules into
+     `evaluateProxyPolicy`.
+   - Keep `packages/policy` generic: connection state, tenant match, provider match,
+     route allowlist, and required-scope checks.
+
+3. Add refresh-mode metadata.
+   - Add a provider-level refresh mode such as `stable_refresh`, `rotating_refresh`, or
+     `none`.
+   - Allow `ProviderTokenResult.expiresAt` to be optional so providers with non-expiring
+     tokens can still be represented correctly.
+   - Schedule refresh only when a token has `expiresAt`, a refresh token, and the provider
+     advertises refresh support.
+   - On OAuth callback for an existing connection, preserve the previous refresh token if a
+     provider legitimately omits a new one.
+
+4. Keep scope storage flat, but provider-normalized.
+   - Google scopes remain raw OAuth scopes, for example
+     `https://www.googleapis.com/auth/gmail.send`.
+   - Slack scopes use prefixed IDs so bot and user scopes can share one string array:
+     `bot:chat:write`, `user:search:read`.
+   - Provider metadata should expose labels, descriptions, and an optional group such as
+     `bot`, `user`, `gmail`, or `calendar` for dashboard/API consumers.
+
+5. Extend encrypted token payload metadata.
+   - Add optional `providerMetadata` to `OAuthTokenPayload`.
+   - Store non-secret provider facts there when useful, such as Slack `team_id`,
+     `enterprise_id`, token subject, or Google account email.
+   - Continue to store queryable values needed for listing in `connections`.
+
+### Phase 2: Google Provider
+
+Ship Google first because it is the closest match to the existing Microsoft flow.
+
+Provider details:
+
+- Key: `google`
+- Config: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
+- Capabilities: `oauth`, `refresh`, `proxy`
+- Baseline scopes: `openid`, `email`, `profile`
+- Initial supported scopes:
+  - `https://www.googleapis.com/auth/gmail.send`
+  - `https://www.googleapis.com/auth/gmail.compose`
+  - `https://www.googleapis.com/auth/gmail.modify`
+  - `https://www.googleapis.com/auth/gmail.readonly`
+  - `https://www.googleapis.com/auth/drive.file`
+  - `https://www.googleapis.com/auth/calendar.events`
+  - `https://www.googleapis.com/auth/calendar.readonly`
+- Default scopes: start narrow with `https://www.googleapis.com/auth/gmail.send`
+
+OAuth behavior:
+
+- Build authorization URLs at `https://accounts.google.com/o/oauth2/v2/auth`.
+- Include `response_type=code`, `access_type=offline`,
+  `include_granted_scopes=true`, state, redirect URI, scopes, and PKCE parameters.
+- Use `prompt=consent` for v1 so new connections reliably receive a refresh token; later
+  make this conditional when callback refresh-token preservation is in place.
+- Exchange and refresh at `https://oauth2.googleapis.com/token`.
+- Normalize granted scopes from the token response `scope` field. If absent, fall back to
+  requested or previously granted scopes.
+- Fetch identity from Google userinfo and store `sub` as `providerAccountId`, with email
+  or name as the display name.
+- Classify `invalid_grant` as reconnect-required; classify network, 429, and 5xx failures
+  as retryable.
+
+Google proxy rules for v1:
+
+- Gmail send:
+  - Method: `POST`
+  - URL: `https://gmail.googleapis.com/gmail/v1/users/me/messages/send`
+  - Required scope: `https://www.googleapis.com/auth/gmail.send`
+- Add Drive and Calendar proxy rules only after the policy model supports resource-level
+  constraints such as file IDs, calendar IDs, and read/write separation.
+
+Tests:
+
+- Provider URL builder includes offline access, incremental auth, PKCE, and baseline scopes.
+- Token exchange and refresh parse `access_token`, `refresh_token`, `expires_in`,
+  `token_type`, and granted scopes.
+- Missing refresh token on a new connection fails clearly.
+- Missing refresh token on an existing connection preserves the previous one.
+- Registry exposes Google metadata and capabilities.
+- Broker proxy policy allows Gmail send and denies other Google URLs.
+
+### Phase 3: Slack Provider
+
+Slack has the most provider-specific shape, so it should validate the abstraction after
+Google lands.
+
+Provider details:
+
+- Key: `slack`
+- Config: `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`
+- Capabilities:
+  - With token rotation enabled: `oauth`, `refresh`, `proxy`
+  - Without token rotation: `oauth`, `proxy`
+- Initial supported scopes:
+  - `bot:chat:write`
+  - `bot:chat:write.public`
+  - `bot:channels:read`
+  - `bot:channels:history`
+  - `bot:groups:read`
+  - `bot:groups:history`
+  - `user:search:read`
+- Default scopes: start narrow with `bot:chat:write`
+
+OAuth behavior:
+
+- Build authorization URLs at `https://slack.com/oauth/v2/authorize`.
+- Split configured Slack scope IDs into `scope` for bot scopes and `user_scope` for user
+  scopes. Slack expects comma-separated scope lists.
+- Include state and redirect URI. Omit PKCE for server-side Slack v1 unless explicitly
+  configured, because Slack PKCE is an app-level setting with different token-rotation
+  consequences.
+- Exchange authorization codes with `oauth.v2.access`.
+- If `SLACK_TOKEN_ROTATION_MODE=required`, require `expires_in` and `refresh_token` in the
+  access response and fail the connection with a clear setup error if Slack app token
+  rotation is not enabled.
+- If `SLACK_TOKEN_ROTATION_MODE=disabled`, store the non-expiring token with no refresh
+  schedule and expose no refresh capability for the deployment.
+- Refresh rotating Slack tokens with `oauth.v2.access` and `grant_type=refresh_token`.
+- Treat Slack refresh tokens as single-use and always store the replacement refresh token.
+- Normalize granted scopes into prefixed IDs:
+  - top-level `scope` -> `bot:*`
+  - `authed_user.scope` -> `user:*`
+- Fetch identity with `auth.test` for installation/workspace identity.
+- Store Slack `team_id`, `enterprise_id`, `user_id`, and `bot_id` in provider metadata.
+- Do not mix Sign in with Slack identity scopes such as `identity.basic` into this provider
+  v1. Slack treats those as a separate class of scopes that can conflict with normal Slack
+  app scopes. If we need Sign in with Slack later, model it as a separate provider variant
+  or separate OAuth flow.
+
+Slack proxy rules for v1:
+
+- Post message:
+  - Method: `POST`
+  - URL: `https://slack.com/api/chat.postMessage`
+  - Required scope: `bot:chat:write`
+- Keep all other Slack Web API methods out of the default proxy allowlist until each action
+  has a scope and resource policy.
+- Broker should return Slack's JSON body as-is. Slack often reports application-level errors
+  with HTTP 200 and `{ "ok": false, "error": "..." }`.
+
+Tests:
+
+- Scope validation rejects unprefixed or unknown Slack scopes.
+- Authorization URL separates `bot:*` and `user:*` scopes correctly.
+- Token exchange parses bot and user token shapes.
+- Rotating refresh stores replacement refresh tokens.
+- Slack `invalid_auth`, `token_revoked`, `token_expired`, and invalid refresh token errors
+  classify as reconnect-required; rate limit and service errors classify as retryable.
+- Broker proxy policy allows `chat.postMessage` and denies other Slack URLs.
+
+### Phase 4: API, SDK, And Docs
+
+- Add environment validation for Google and Slack credentials.
+- Register Google and Slack client providers in `ServerCoreModule`.
+- Update provider config tests so provider list and scope metadata are not Microsoft-only.
+- Update OpenAPI examples to show provider-agnostic examples plus one Google and one Slack
+  scope example.
+- Update the Node SDK README with:
+  - listing providers
+  - selecting provider scopes
+  - starting authorization for `google` and `slack`
+  - broker token issuance with provider-specific required scopes
+  - proxy examples for Gmail send and Slack post message
+- Add provider conformance tests that every provider must pass:
+  - validates default scopes
+  - rejects unknown scopes
+  - builds an authorization URL with state and redirect URI
+  - exchanges and refreshes through its client abstraction
+  - normalizes granted scopes
+  - classifies reconnect vs retry failures
+
+### Data Model Position
+
+No database migration is required for the first Google and Slack pass if we keep one
+connection per tenant user and provider. The current string-array scope columns and optional
+token expiry columns are sufficient.
+
+Known limitation:
+
+- A single app user cannot connect multiple Google accounts or multiple Slack workspaces for
+  the same tenant/provider. If that becomes a requirement, change the connection uniqueness
+  from `(tenantId, userId, providerKey)` to include a provider account or provider instance
+  dimension, then adjust reconnect and listing flows.
+
+### Recommended Build Order
+
+1. Refactor provider modules and generic proxy rules while Microsoft tests still pass.
+2. Add Google provider and Gmail send proxy.
+3. Add Slack provider with token rotation required by default.
+4. Add optional Slack non-rotating mode only if we need to support existing Slack apps that
+   cannot enable token rotation yet.
+5. Expand provider docs and examples.
+
+### Provider Documentation References
+
+- Slack OAuth installation: https://docs.slack.dev/authentication/installing-with-oauth/
+- Slack token rotation: https://docs.slack.dev/authentication/using-token-rotation/
+- Slack PKCE behavior: https://docs.slack.dev/authentication/using-pkce/
+- Slack auth identity test: https://docs.slack.dev/reference/methods/auth.test/
+- Slack user identity: https://docs.slack.dev/reference/methods/users.identity/
+- Google OAuth for web server apps: https://developers.google.com/identity/protocols/oauth2/web-server
+- Google OAuth scopes: https://developers.google.com/identity/protocols/oauth2/scopes
+- Gmail send API: https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send
+
 ## Milestones
 
 ### Milestone 1: Foundation

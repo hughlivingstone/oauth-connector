@@ -1,6 +1,6 @@
 export type IsoDateString = string;
 
-export type SupportedProviderKey = "microsoft" | (string & {});
+export type SupportedProviderKey = "microsoft" | "google" | "slack" | (string & {});
 
 export type ConnectionStatus =
   | "ACTIVE"
@@ -93,7 +93,7 @@ export interface IssueTokenRequest {
 
 export interface IssueTokenResponse {
   accessToken: string;
-  expiresAt: IsoDateString;
+  expiresAt: IsoDateString | null;
   providerKey: SupportedProviderKey | string;
   connectionId: string;
   grantedScopes: string[];

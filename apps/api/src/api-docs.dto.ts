@@ -15,6 +15,11 @@ export const CONNECTION_STATUSES = [
 
 export const API_KEY_STATUSES = ["ACTIVE", "REVOKED"] as const;
 export const PROVIDER_CAPABILITIES = ["oauth", "refresh", "proxy"] as const;
+export const PROVIDER_REFRESH_MODES = [
+  "stable_refresh",
+  "rotating_refresh",
+  "none"
+] as const;
 
 export class AdminLoginRequestDto {
   @ApiProperty({ example: "admin@example.com" })
@@ -175,21 +180,24 @@ export class CreateTenantRequestDto {
 }
 
 export class ProviderScopeMetadataResponseDto {
-  @ApiProperty({ example: "https://graph.microsoft.com/Mail.Send" })
+  @ApiProperty({ example: "https://www.googleapis.com/auth/gmail.send" })
   scope!: string;
 
-  @ApiProperty({ example: "Mail.Send" })
+  @ApiProperty({ example: "gmail.send" })
   label!: string;
 
   @ApiPropertyOptional({ example: "Send mail as the signed-in user." })
   description?: string;
+
+  @ApiPropertyOptional({ example: "gmail" })
+  group?: string;
 }
 
 export class ProviderMetadataResponseDto {
-  @ApiProperty({ example: "microsoft" })
+  @ApiProperty({ example: "google" })
   providerKey!: string;
 
-  @ApiProperty({ example: "Microsoft" })
+  @ApiProperty({ example: "Google" })
   displayName!: string;
 
   @ApiProperty({
@@ -200,15 +208,15 @@ export class ProviderMetadataResponseDto {
 
   @ApiProperty({
     type: [String],
-    example: ["https://graph.microsoft.com/User.Read"]
+    example: ["https://www.googleapis.com/auth/gmail.send"]
   })
   defaultScopes!: string[];
 
   @ApiProperty({
     type: [String],
     example: [
-      "https://graph.microsoft.com/User.Read",
-      "https://graph.microsoft.com/Mail.Send"
+      "https://www.googleapis.com/auth/gmail.send",
+      "https://www.googleapis.com/auth/drive.file"
     ]
   })
   supportedScopes!: string[];
@@ -219,6 +227,9 @@ export class ProviderMetadataResponseDto {
     example: ["oauth", "refresh", "proxy"]
   })
   capabilities!: string[];
+
+  @ApiProperty({ enum: PROVIDER_REFRESH_MODES, example: "stable_refresh" })
+  refreshMode!: string;
 }
 
 export class ListProvidersResponseDto {
@@ -235,15 +246,12 @@ export class ProviderConfigResponseDto {
   @ApiProperty({ format: "uuid" })
   tenantId!: string;
 
-  @ApiProperty({ example: "microsoft" })
+  @ApiProperty({ example: "google" })
   providerKey!: string;
 
   @ApiProperty({
     type: [String],
-    example: [
-      "https://graph.microsoft.com/User.Read",
-      "https://graph.microsoft.com/Mail.Send"
-    ]
+    example: ["https://www.googleapis.com/auth/gmail.send"]
   })
   scopes!: string[];
 }
@@ -251,12 +259,46 @@ export class ProviderConfigResponseDto {
 export class UpdateProviderConfigRequestDto {
   @ApiProperty({
     type: [String],
-    example: [
-      "https://graph.microsoft.com/User.Read",
-      "https://graph.microsoft.com/Mail.Send"
-    ]
+    example: ["https://www.googleapis.com/auth/gmail.send"]
   })
   scopes!: string[];
+}
+
+export class UpdateOAuthWebhookConfigRequestDto {
+  @ApiProperty({
+    example: "https://app.internal.example.com/oauth-vault/webhooks",
+    description: "Backend endpoint that receives signed OAuth completion webhooks."
+  })
+  url!: string;
+
+  @ApiPropertyOptional({ example: true })
+  enabled?: boolean;
+}
+
+export class OAuthWebhookConfigResponseDto {
+  @ApiProperty({ format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ format: "uuid" })
+  tenantId!: string;
+
+  @ApiProperty({ example: "https://app.internal.example.com/oauth-vault/webhooks" })
+  url!: string;
+
+  @ApiProperty({ example: true })
+  enabled!: boolean;
+
+  @ApiPropertyOptional({
+    example: "0fAVVo44xHRCRs4NsjMOqlo39Hgp91oibfq69GDB7CI",
+    description: "Returned only when a webhook config is created or the secret is rotated."
+  })
+  signingSecret?: string;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  createdAt!: string;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  updatedAt!: string;
 }
 
 export class TenantResponseDto {
@@ -365,7 +407,7 @@ export class ListApiKeysResponseDto {
 }
 
 export class AuthorizeConnectionRequestDto {
-  @ApiProperty({ example: "microsoft" })
+  @ApiProperty({ example: "google" })
   providerKey!: string;
 
   @ApiProperty({
@@ -376,15 +418,15 @@ export class AuthorizeConnectionRequestDto {
 
   @ApiPropertyOptional({
     example: "https://app.example.com/oauth/complete",
-    description: "Optional URL to redirect to after the provider callback completes."
+    description:
+      "Optional browser UX URL to redirect to after the provider callback completes. Backend completion should be driven by signed OAuth webhooks."
   })
   redirectAfter?: string;
 }
 
 export class AuthorizationUrlResponseDto {
   @ApiProperty({
-    example:
-      "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=..."
+    example: "https://accounts.google.com/o/oauth2/v2/auth?client_id=..."
   })
   authorizationUrl!: string;
 }
@@ -398,15 +440,14 @@ export class ReconnectConnectionResponseDto {
   @ApiProperty({ format: "uuid" })
   connectionId!: string;
 
-  @ApiProperty({ example: "microsoft" })
+  @ApiProperty({ example: "google" })
   providerKey!: string;
 
   @ApiProperty({ enum: CONNECTION_STATUSES, example: "RECONNECT_REQUIRED" })
   status!: string;
 
   @ApiProperty({
-    example:
-      "https://login.microsoftonline.com/common/oauth2/v2.0/authorize?client_id=..."
+    example: "https://accounts.google.com/o/oauth2/v2/auth?client_id=..."
   })
   authorizationUrl!: string;
 }
@@ -426,7 +467,7 @@ export class ConnectionResponseDto {
   @ApiProperty({ example: "user-123" })
   userId!: string;
 
-  @ApiProperty({ example: "microsoft" })
+  @ApiProperty({ example: "google" })
   providerKey!: string;
 
   @ApiProperty({ nullable: true, example: "provider-account-123" })
@@ -437,10 +478,7 @@ export class ConnectionResponseDto {
 
   @ApiProperty({
     type: [String],
-    example: [
-      "https://graph.microsoft.com/User.Read",
-      "https://graph.microsoft.com/Mail.Send"
-    ]
+    example: ["https://www.googleapis.com/auth/gmail.send"]
   })
   grantedScopes!: string[];
 
@@ -474,7 +512,7 @@ export class ListConnectionsResponseDto {
 export class IssueTokenRequestDto {
   @ApiProperty({
     type: [String],
-    example: ["https://graph.microsoft.com/Mail.Send"]
+    example: ["https://www.googleapis.com/auth/gmail.send"]
   })
   requiredScopes!: string[];
 }
@@ -488,7 +526,7 @@ export class IssueTokenResponseDto {
   @ApiProperty({ type: String, format: "date-time", nullable: true })
   expiresAt!: string | null;
 
-  @ApiProperty({ example: "microsoft" })
+  @ApiProperty({ example: "google" })
   providerKey!: string;
 
   @ApiProperty({ format: "uuid" })
@@ -496,7 +534,7 @@ export class IssueTokenResponseDto {
 
   @ApiProperty({
     type: [String],
-    example: ["https://graph.microsoft.com/Mail.Send"]
+    example: ["https://www.googleapis.com/auth/gmail.send"]
   })
   grantedScopes!: string[];
 }
@@ -505,12 +543,12 @@ export class ProxyRequestDto {
   @ApiProperty({
     enum: ["POST"],
     example: "POST",
-    description: "Current policy allows POST requests to Microsoft Graph sendMail."
+    description: "Allowed methods depend on the connected provider proxy rules."
   })
   method!: string;
 
   @ApiProperty({
-    example: "https://graph.microsoft.com/v1.0/me/sendMail"
+    example: "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
   })
   url!: string;
 

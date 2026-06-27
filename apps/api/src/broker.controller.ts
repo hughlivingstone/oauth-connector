@@ -52,7 +52,7 @@ export class BrokerController {
   @ApiOperation({
     summary: "Proxy an allowed provider request",
     description:
-      "Current policy only allows POST https://graph.microsoft.com/v1.0/me/sendMail for active Microsoft connections with Mail.Send."
+      "Allows only provider-registered proxy routes for active connections with the required provider scopes."
   })
   @ApiParam({ name: "connectionId", format: "uuid" })
   @ApiBody({ type: ProxyRequestDto })

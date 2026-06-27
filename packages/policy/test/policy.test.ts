@@ -14,6 +14,15 @@ const connection = {
   grantedScopes: [MICROSOFT_SEND_MAIL_SCOPE]
 };
 
+const microsoftProxyRules = [
+  {
+    method: "POST",
+    origin: "https://graph.microsoft.com",
+    path: "/v1.0/me/sendMail",
+    requiredScopes: [MICROSOFT_SEND_MAIL_SCOPE]
+  }
+];
+
 describe("broker token policy", () => {
   it("allows matching tenant active connections with required scopes", () => {
     expect(
@@ -54,7 +63,8 @@ describe("proxy policy", () => {
         tenantId: "tenant-1",
         connection,
         method: "POST",
-        url: "https://graph.microsoft.com/v1.0/me/sendMail"
+        url: "https://graph.microsoft.com/v1.0/me/sendMail",
+        proxyRules: microsoftProxyRules
       })
     ).toEqual({ allowed: true });
 
@@ -63,7 +73,8 @@ describe("proxy policy", () => {
         tenantId: "tenant-1",
         connection,
         method: "GET",
-        url: "https://graph.microsoft.com/v1.0/me/sendMail"
+        url: "https://graph.microsoft.com/v1.0/me/sendMail",
+        proxyRules: microsoftProxyRules
       }).reason
     ).toBe("proxy_method_not_allowed");
 
@@ -72,7 +83,8 @@ describe("proxy policy", () => {
         tenantId: "tenant-1",
         connection,
         method: "POST",
-        url: "https://graph.microsoft.com/v1.0/me/messages"
+        url: "https://graph.microsoft.com/v1.0/me/messages",
+        proxyRules: microsoftProxyRules
       }).reason
     ).toBe("proxy_url_not_allowed");
   });
