@@ -1,5 +1,20 @@
-import { Inject, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException
+} from "@nestjs/common";
 import { AuditService, PrismaService } from "@oauth-vault/server";
+import type { AdminAuditActor } from "./admin-auth.types";
+
+const CONNECTION_STATUSES = [
+  "ACTIVE",
+  "REFRESH_FAILED_RETRYABLE",
+  "RECONNECT_REQUIRED",
+  "REVOKED",
+  "DELETED"
+] as const;
+type ConnectionStatus = (typeof CONNECTION_STATUSES)[number];
 
 @Injectable()
 export class ConnectionsService {
@@ -53,6 +68,39 @@ export class ConnectionsService {
     };
   }
 
+  async listAdminConnections(input: {
+    tenantId?: string;
+    providerKey?: string;
+    status?: string;
+  }) {
+    const status = input.status ? normalizeConnectionStatus(input.status) : undefined;
+    const connections = await this.prisma.connection.findMany({
+      where: {
+        tenantId: input.tenantId,
+        providerKey: input.providerKey,
+        status
+      },
+      include: {
+        user: true,
+        tenant: {
+          select: {
+            name: true
+          }
+        }
+      },
+      orderBy: {
+        createdAt: "desc"
+      }
+    });
+
+    return {
+      connections: connections.map((connection) => ({
+        ...formatConnection(connection),
+        tenantName: connection.tenant.name
+      }))
+    };
+  }
+
   async getConnection(input: { tenantId: string; connectionId: string }) {
     const connection = await this.prisma.connection.findFirst({
       where: {
@@ -71,6 +119,7 @@ export class ConnectionsService {
     tenantId: string;
     connectionId: string;
     apiKeyId?: string;
+    actor?: AdminAuditActor;
   }) {
     const connection = await this.prisma.connection.findFirst({
       where: {
@@ -90,8 +139,7 @@ export class ConnectionsService {
     });
     await this.audit.write({
       tenantId: input.tenantId,
-      actorType: "api_key",
-      actorId: input.apiKeyId,
+      ...revokeAuditActor(input),
       eventType: "connection.revoked",
       connectionId: input.connectionId,
       apiKeyId: input.apiKeyId,
@@ -136,5 +184,28 @@ function formatConnection(connection: {
     reconnectRequiredAt: connection.reconnectRequiredAt,
     createdAt: connection.createdAt,
     updatedAt: connection.updatedAt
+  };
+}
+
+function normalizeConnectionStatus(status: string): ConnectionStatus {
+  if ((CONNECTION_STATUSES as readonly string[]).includes(status)) {
+    return status as ConnectionStatus;
+  }
+  throw new BadRequestException("Connection status is invalid");
+}
+
+function revokeAuditActor(input: {
+  apiKeyId?: string;
+  actor?: AdminAuditActor;
+}) {
+  if (input.actor) {
+    return {
+      actorType: input.actor.actorType,
+      actorId: input.actor.actorId
+    };
+  }
+  return {
+    actorType: "api_key",
+    actorId: input.apiKeyId
   };
 }

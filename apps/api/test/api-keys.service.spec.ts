@@ -41,6 +41,15 @@ describe("ApiKeysService", () => {
     expect(prisma.apiKey.records[0].status).toBe("REVOKED");
   });
 
+  it("rejects keys for suspended tenants", async () => {
+    const { prisma, audit, tenants } = createApiKeyFixture();
+    const service = new ApiKeysService(prisma as any, audit as any);
+    const created = await service.createApiKey({ tenantId: "tenant-1" });
+    tenants.set("tenant-1", { id: "tenant-1", name: "Acme", status: "SUSPENDED" });
+
+    await expect(service.authenticate(created.apiKey)).resolves.toBeNull();
+  });
+
   it("does not allow revocation across tenants", async () => {
     const { prisma, audit } = createApiKeyFixture();
     const service = new ApiKeysService(prisma as any, audit as any);
@@ -80,6 +89,38 @@ describe("ApiKeysService", () => {
     );
   });
 
+  it("lists admin API key metadata with tenant names", async () => {
+    const { prisma, audit } = createApiKeyFixture();
+    const service = new ApiKeysService(prisma as any, audit as any);
+    await service.createApiKey({ tenantId: "tenant-1", name: "dashboard" });
+
+    await expect(service.listAdminApiKeys()).resolves.toEqual({
+      apiKeys: [
+        expect.objectContaining({
+          id: "api-key-1",
+          tenantId: "tenant-1",
+          tenantName: "Acme",
+          name: "dashboard",
+          prefix: expect.any(String),
+          status: "ACTIVE"
+        })
+      ]
+    });
+    expect(prisma.apiKey.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tenantId: undefined },
+        select: expect.objectContaining({
+          tenant: {
+            select: {
+              name: true
+            }
+          }
+        }),
+        orderBy: { createdAt: "desc" }
+      })
+    );
+  });
+
   it("does not list API keys for a missing tenant", async () => {
     const { prisma, audit } = createApiKeyFixture();
     const service = new ApiKeysService(prisma as any, audit as any);
@@ -91,7 +132,9 @@ describe("ApiKeysService", () => {
 });
 
 function createApiKeyFixture() {
-  const tenants = new Map([["tenant-1", { id: "tenant-1" }]]);
+  const tenants = new Map([
+    ["tenant-1", { id: "tenant-1", name: "Acme", status: "ACTIVE" }]
+  ]);
   const records: any[] = [];
   const prisma = {
     tenant: {
@@ -113,13 +156,25 @@ function createApiKeyFixture() {
         return created;
       }),
       findMany: vi.fn(async ({ where }: any) =>
-        records.filter((record) => record.tenantId === where.tenantId)
+        records
+          .filter((record) => !where.tenantId || record.tenantId === where.tenantId)
+          .map((record) => ({
+            ...record,
+            tenant: tenants.get(record.tenantId)
+          }))
       ),
       findUnique: vi.fn(async ({ where }: any) => {
+        const withTenant = (record: any) =>
+          record
+            ? {
+                ...record,
+                tenant: tenants.get(record.tenantId)
+              }
+            : null;
         if (where.prefix) {
-          return records.find((record) => record.prefix === where.prefix) ?? null;
+          return withTenant(records.find((record) => record.prefix === where.prefix));
         }
-        return records.find((record) => record.id === where.id) ?? null;
+        return withTenant(records.find((record) => record.id === where.id));
       }),
       update: vi.fn(async ({ where, data }: any) => {
         const record = records.find((entry) => entry.id === where.id);
@@ -131,5 +186,5 @@ function createApiKeyFixture() {
   const audit = {
     write: vi.fn(async () => undefined)
   };
-  return { prisma, audit };
+  return { prisma, audit, tenants };
 }

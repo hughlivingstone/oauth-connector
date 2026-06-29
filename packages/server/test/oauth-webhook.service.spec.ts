@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   OAUTH_WEBHOOK_SIGNING_PURPOSE,
   OAUTH_WEBHOOK_SUCCESS_EVENT,
+  OAUTH_WEBHOOK_TEST_EVENT,
   OAuthWebhookService,
   signWebhookBody
 } from "../src/oauth-webhook.service";
@@ -158,6 +159,110 @@ describe("OAuthWebhookService", () => {
       })
     );
   });
+
+  it("lists recent deliveries for a tenant with dashboard filters", async () => {
+    const delivery = createDelivery({ status: "FAILED" });
+    const { service, prisma } = createWebhookFixture({ delivery });
+
+    await expect(
+      service.listDeliveries({
+        tenantId: "tenant-1",
+        status: "FAILED",
+        limit: 10
+      })
+    ).resolves.toEqual({
+      deliveries: [
+        expect.objectContaining({
+          id: delivery.id,
+          tenantId: "tenant-1",
+          status: "FAILED"
+        })
+      ]
+    });
+    expect(prisma.webhookDelivery.findMany).toHaveBeenCalledWith({
+      where: {
+        tenantId: "tenant-1",
+        status: "FAILED"
+      },
+      orderBy: {
+        createdAt: "desc"
+      },
+      take: 10
+    });
+  });
+
+  it("enqueues dashboard test events", async () => {
+    const { service, prisma, audit } = createWebhookFixture({
+      webhookConfig: createEncryptedConfig({ enabled: true })
+    });
+
+    await expect(
+      service.enqueueTestEvent({
+        tenantId: "tenant-1",
+        actor: { actorType: "admin_user", actorId: "admin-1" }
+      })
+    ).resolves.toEqual({
+      delivery: expect.objectContaining({
+        tenantId: "tenant-1",
+        type: OAUTH_WEBHOOK_TEST_EVENT,
+        status: "PENDING"
+      })
+    });
+    expect(prisma.webhookDelivery.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          tenantId: "tenant-1",
+          type: OAUTH_WEBHOOK_TEST_EVENT,
+          payload: expect.objectContaining({
+            type: OAUTH_WEBHOOK_TEST_EVENT,
+            test: true,
+            requestedByActorType: "admin_user"
+          })
+        })
+      })
+    );
+    expect(audit.write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "oauth_webhook.test_enqueued",
+        actorId: "admin-1"
+      })
+    );
+  });
+
+  it("retries failed dashboard deliveries", async () => {
+    const delivery = createDelivery({ status: "FAILED" });
+    const { service, prisma, audit } = createWebhookFixture({ delivery });
+
+    await expect(
+      service.retryFailedDelivery({
+        tenantId: "tenant-1",
+        deliveryId: delivery.id,
+        actor: { actorType: "admin_user", actorId: "admin-1" }
+      })
+    ).resolves.toEqual({
+      delivery: expect.objectContaining({
+        id: delivery.id,
+        status: "PENDING",
+        lastError: null
+      })
+    });
+    expect(prisma.webhookDelivery.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: delivery.id },
+        data: expect.objectContaining({
+          status: "PENDING",
+          lockedUntil: null,
+          lastError: null
+        })
+      })
+    );
+    expect(audit.write).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "oauth_webhook.retry_requested",
+        actorId: "admin-1"
+      })
+    );
+  });
 });
 
 function createWebhookFixture(input: {
@@ -191,12 +296,35 @@ function createWebhookFixture(input: {
         ...data,
         status: "PENDING",
         attemptCount: 0,
+        nextAttemptAt: now,
+        lockedUntil: null,
+        lastError: null,
+        deliveredAt: null,
         createdAt,
         updatedAt
       })),
-      findMany: vi.fn(async () => []),
+      findMany: vi.fn(async ({ where }: any) => {
+        if (
+          input.delivery &&
+          where.tenantId === input.delivery.tenantId &&
+          (!where.status || where.status === input.delivery.status)
+        ) {
+          return [input.delivery];
+        }
+        return [];
+      }),
       updateMany: vi.fn(async () => ({ count: 1 })),
       findUnique: vi.fn(async () => input.delivery ?? null),
+      findFirst: vi.fn(async ({ where }: any) => {
+        if (
+          input.delivery &&
+          where.id === input.delivery.id &&
+          where.tenantId === input.delivery.tenantId
+        ) {
+          return input.delivery;
+        }
+        return null;
+      }),
       update: vi.fn(async ({ data }: any) => ({
         ...(input.delivery ?? createDelivery({})),
         ...data,
@@ -262,7 +390,7 @@ function createEncryptedConfig(input: {
   };
 }
 
-function createDelivery(input: { attemptCount?: number }) {
+function createDelivery(input: { attemptCount?: number; status?: string } = {}) {
   return {
     id: "11111111-1111-4111-8111-111111111111",
     tenantId: "tenant-1",
@@ -277,7 +405,7 @@ function createDelivery(input: { attemptCount?: number }) {
       grantedScopes: ["gmail.send"],
       occurredAt: now.toISOString()
     },
-    status: "DELIVERING",
+    status: input.status ?? "DELIVERING",
     attemptCount: input.attemptCount ?? 1,
     nextAttemptAt: now,
     lockedUntil: new Date("2026-06-27T10:02:00.000Z"),

@@ -5,6 +5,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/package.json
 COPY apps/worker/package.json apps/worker/package.json
+COPY apps/dashboard/package.json apps/dashboard/package.json
 COPY packages/crypto/package.json packages/crypto/package.json
 COPY packages/policy/package.json packages/policy/package.json
 COPY packages/providers/package.json packages/providers/package.json
@@ -33,6 +34,8 @@ COPY --from=build /app/apps/api/package.json ./apps/api/package.json
 COPY --from=build /app/apps/api/dist ./apps/api/dist
 COPY --from=build /app/apps/worker/package.json ./apps/worker/package.json
 COPY --from=build /app/apps/worker/dist ./apps/worker/dist
+COPY --from=build /app/apps/dashboard/package.json ./apps/dashboard/package.json
+COPY --from=build /app/apps/dashboard/dist ./apps/dashboard/dist
 COPY --from=build /app/packages/crypto/package.json ./packages/crypto/package.json
 COPY --from=build /app/packages/crypto/dist ./packages/crypto/dist
 COPY --from=build /app/packages/policy/package.json ./packages/policy/package.json

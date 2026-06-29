@@ -13,7 +13,15 @@ export const CONNECTION_STATUSES = [
   "DELETED"
 ] as const;
 
+export const TENANT_STATUSES = ["ACTIVE", "SUSPENDED"] as const;
 export const API_KEY_STATUSES = ["ACTIVE", "REVOKED"] as const;
+export const WEBHOOK_DELIVERY_STATUSES = [
+  "PENDING",
+  "DELIVERING",
+  "DELIVERED",
+  "FAILED",
+  "DISABLED"
+] as const;
 export const PROVIDER_CAPABILITIES = ["oauth", "refresh", "proxy"] as const;
 export const PROVIDER_REFRESH_MODES = [
   "stable_refresh",
@@ -22,21 +30,21 @@ export const PROVIDER_REFRESH_MODES = [
 ] as const;
 
 export class AdminLoginRequestDto {
-  @ApiProperty({ example: "admin@example.com" })
+  @ApiProperty({ type: String, example: "admin@example.com" })
   email!: string;
 
-  @ApiProperty({ example: "correct horse battery staple" })
+  @ApiProperty({ type: String, example: "correct horse battery staple" })
   password!: string;
 }
 
 export class AdminUserResponseDto {
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ type: String, format: "uuid" })
   id!: string;
 
-  @ApiProperty({ example: "admin@example.com" })
+  @ApiProperty({ type: String, example: "admin@example.com" })
   email!: string;
 
-  @ApiProperty({ example: "Admin User" })
+  @ApiProperty({ type: String, example: "Admin User" })
   name!: string;
 
   @ApiProperty({ enum: ADMIN_ROLES, example: "ADMIN" })
@@ -100,7 +108,7 @@ export class CreateAdminInviteRequestDto {
 }
 
 export class AdminInviteResponseDto {
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ type: String, format: "uuid" })
   id!: string;
 
   @ApiProperty({ enum: ADMIN_ROLES, example: "EDITOR" })
@@ -109,10 +117,10 @@ export class AdminInviteResponseDto {
   @ApiProperty({ enum: ADMIN_INVITE_STATUSES, example: "ACTIVE" })
   status!: string;
 
-  @ApiProperty({ format: "uuid", nullable: true })
+  @ApiProperty({ type: String, format: "uuid", nullable: true })
   createdByAdminUserId!: string | null;
 
-  @ApiProperty({ format: "uuid", nullable: true })
+  @ApiProperty({ type: String, format: "uuid", nullable: true })
   acceptedByAdminUserId!: string | null;
 
   @ApiProperty({ type: String, format: "date-time" })
@@ -133,12 +141,14 @@ export class CreateAdminInviteResponseDto {
   invite!: AdminInviteResponseDto;
 
   @ApiProperty({
+    type: String,
     example: "xqV7lGwl5mLK7u3aZ-w16DshKzi2CE3D_6l1kq6mF6U",
     description: "Returned once at invite creation. Only a hash is stored."
   })
   token!: string;
 
   @ApiProperty({
+    type: String,
     example:
       "http://localhost:3000/v1/admin/invites/xqV7lGwl5mLK7u3aZ-w16DshKzi2CE3D_6l1kq6mF6U/accept"
   })
@@ -159,13 +169,13 @@ export class RevokeAdminInviteResponseDto {
 }
 
 export class AcceptAdminInviteRequestDto {
-  @ApiProperty({ example: "new.admin@example.com" })
+  @ApiProperty({ type: String, example: "new.admin@example.com" })
   email!: string;
 
-  @ApiProperty({ example: "New Admin" })
+  @ApiProperty({ type: String, example: "New Admin" })
   name!: string;
 
-  @ApiProperty({ example: "correct horse battery staple" })
+  @ApiProperty({ type: String, example: "correct horse battery staple" })
   password!: string;
 }
 
@@ -175,29 +185,55 @@ export class HealthResponseDto {
 }
 
 export class CreateTenantRequestDto {
-  @ApiPropertyOptional({ example: "Acme Inc." })
+  @ApiPropertyOptional({ type: String, example: "Acme Inc." })
   name?: string;
 }
 
+export class AdminCreateTenantRequestDto {
+  @ApiPropertyOptional({ type: String, example: "Acme Inc." })
+  name?: string;
+
+  @ApiPropertyOptional({ enum: TENANT_STATUSES, example: "ACTIVE" })
+  status?: string;
+}
+
+export class UpdateTenantRequestDto {
+  @ApiPropertyOptional({ type: String, nullable: true, example: "Acme Inc." })
+  name?: string | null;
+}
+
+export class UpdateTenantStatusRequestDto {
+  @ApiProperty({ enum: TENANT_STATUSES, example: "SUSPENDED" })
+  status!: string;
+}
+
+export class DeleteTenantResponseDto {
+  @ApiProperty({ type: Boolean, example: true })
+  deleted!: boolean;
+
+  @ApiProperty({ type: String, format: "uuid" })
+  tenantId!: string;
+}
+
 export class ProviderScopeMetadataResponseDto {
-  @ApiProperty({ example: "https://www.googleapis.com/auth/gmail.send" })
+  @ApiProperty({ type: String, example: "https://www.googleapis.com/auth/gmail.send" })
   scope!: string;
 
-  @ApiProperty({ example: "gmail.send" })
+  @ApiProperty({ type: String, example: "gmail.send" })
   label!: string;
 
-  @ApiPropertyOptional({ example: "Send mail as the signed-in user." })
+  @ApiPropertyOptional({ type: String, example: "Send mail as the signed-in user." })
   description?: string;
 
-  @ApiPropertyOptional({ example: "gmail" })
+  @ApiPropertyOptional({ type: String, example: "gmail" })
   group?: string;
 }
 
 export class ProviderMetadataResponseDto {
-  @ApiProperty({ example: "google" })
+  @ApiProperty({ type: String, example: "google" })
   providerKey!: string;
 
-  @ApiProperty({ example: "Google" })
+  @ApiProperty({ type: String, example: "Google" })
   displayName!: string;
 
   @ApiProperty({
@@ -243,10 +279,10 @@ export class ProviderScopesResponseDto extends ProviderMetadataResponseDto {
 }
 
 export class ProviderConfigResponseDto {
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ type: String, format: "uuid" })
   tenantId!: string;
 
-  @ApiProperty({ example: "google" })
+  @ApiProperty({ type: String, example: "google" })
   providerKey!: string;
 
   @ApiProperty({
@@ -266,29 +302,31 @@ export class UpdateProviderConfigRequestDto {
 
 export class UpdateOAuthWebhookConfigRequestDto {
   @ApiProperty({
+    type: String,
     example: "https://app.internal.example.com/oauth-vault/webhooks",
     description: "Backend endpoint that receives signed OAuth completion webhooks."
   })
   url!: string;
 
-  @ApiPropertyOptional({ example: true })
+  @ApiPropertyOptional({ type: Boolean, example: true })
   enabled?: boolean;
 }
 
 export class OAuthWebhookConfigResponseDto {
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ type: String, format: "uuid" })
   id!: string;
 
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ type: String, format: "uuid" })
   tenantId!: string;
 
-  @ApiProperty({ example: "https://app.internal.example.com/oauth-vault/webhooks" })
+  @ApiProperty({ type: String, example: "https://app.internal.example.com/oauth-vault/webhooks" })
   url!: string;
 
   @ApiProperty({ type: Boolean, example: true })
   enabled!: boolean;
 
   @ApiPropertyOptional({
+    type: String,
     example: "0fAVVo44xHRCRs4NsjMOqlo39Hgp91oibfq69GDB7CI",
     description: "Returned only when a webhook config is created or the secret is rotated."
   })
@@ -302,25 +340,34 @@ export class OAuthWebhookConfigResponseDto {
 }
 
 export class TenantResponseDto {
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ type: String, format: "uuid" })
   id!: string;
 
-  @ApiPropertyOptional({ nullable: true, example: "Acme Inc." })
+  @ApiPropertyOptional({ type: String, nullable: true, example: "Acme Inc." })
   name?: string | null;
+
+  @ApiProperty({ enum: TENANT_STATUSES, example: "ACTIVE" })
+  status!: string;
 
   @ApiProperty({ type: [ProviderConfigResponseDto] })
   providerConfigs!: ProviderConfigResponseDto[];
 
   @ApiProperty({ type: String, format: "date-time" })
   createdAt!: string;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  updatedAt!: string;
 }
 
 export class TenantSummaryResponseDto {
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ type: String, format: "uuid" })
   id!: string;
 
-  @ApiPropertyOptional({ nullable: true, example: "Acme Inc." })
+  @ApiPropertyOptional({ type: String, nullable: true, example: "Acme Inc." })
   name?: string | null;
+
+  @ApiProperty({ enum: TENANT_STATUSES, example: "ACTIVE" })
+  status!: string;
 
   @ApiProperty({ type: Number, example: 2 })
   apiKeyCount!: number;
@@ -346,21 +393,22 @@ export class TenantDetailResponseDto extends TenantSummaryResponseDto {
 }
 
 export class CreateApiKeyRequestDto {
-  @ApiPropertyOptional({ example: "Production broker key" })
+  @ApiPropertyOptional({ type: String, example: "Production broker key" })
   name?: string;
 }
 
 export class CreatedApiKeyResponseDto {
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ type: String, format: "uuid" })
   id!: string;
 
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ type: String, format: "uuid" })
   tenantId!: string;
 
-  @ApiProperty({ example: "abCDef123_-x" })
+  @ApiProperty({ type: String, example: "abCDef123_-x" })
   prefix!: string;
 
   @ApiProperty({
+    type: String,
     example: "vault_abCDef123_-x_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     description: "Returned once at creation time. Store it as the tenant bearer API key."
   })
@@ -373,16 +421,16 @@ export class RevokeApiKeyResponseDto {
 }
 
 export class ApiKeyMetadataResponseDto {
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ type: String, format: "uuid" })
   id!: string;
 
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ type: String, format: "uuid" })
   tenantId!: string;
 
-  @ApiPropertyOptional({ nullable: true, example: "Production broker key" })
+  @ApiPropertyOptional({ type: String, nullable: true, example: "Production broker key" })
   name!: string | null;
 
-  @ApiProperty({ example: "abCDef123_-x" })
+  @ApiProperty({ type: String, example: "abCDef123_-x" })
   prefix!: string;
 
   @ApiProperty({ enum: API_KEY_STATUSES, example: "ACTIVE" })
@@ -406,17 +454,29 @@ export class ListApiKeysResponseDto {
   apiKeys!: ApiKeyMetadataResponseDto[];
 }
 
+export class AdminApiKeyMetadataResponseDto extends ApiKeyMetadataResponseDto {
+  @ApiPropertyOptional({ type: String, nullable: true, example: "Acme Inc." })
+  tenantName!: string | null;
+}
+
+export class ListAdminApiKeysResponseDto {
+  @ApiProperty({ type: [AdminApiKeyMetadataResponseDto] })
+  apiKeys!: AdminApiKeyMetadataResponseDto[];
+}
+
 export class AuthorizeConnectionRequestDto {
-  @ApiProperty({ example: "google" })
+  @ApiProperty({ type: String, example: "google" })
   providerKey!: string;
 
   @ApiProperty({
+    type: String,
     example: "user-123",
     description: "Deployment-owned external user identifier."
   })
   userId!: string;
 
   @ApiPropertyOptional({
+    type: String,
     example: "https://app.example.com/oauth/complete",
     description:
       "Optional browser UX URL to redirect to after the provider callback completes. Backend completion should be driven by signed OAuth webhooks."
@@ -426,54 +486,56 @@ export class AuthorizeConnectionRequestDto {
 
 export class AuthorizationUrlResponseDto {
   @ApiProperty({
+    type: String,
     example: "https://accounts.google.com/o/oauth2/v2/auth?client_id=..."
   })
   authorizationUrl!: string;
 }
 
 export class ReconnectConnectionRequestDto {
-  @ApiPropertyOptional({ example: "https://app.example.com/oauth/reconnected" })
+  @ApiPropertyOptional({ type: String, example: "https://app.example.com/oauth/reconnected" })
   redirectAfter?: string;
 }
 
 export class ReconnectConnectionResponseDto {
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ type: String, format: "uuid" })
   connectionId!: string;
 
-  @ApiProperty({ example: "google" })
+  @ApiProperty({ type: String, example: "google" })
   providerKey!: string;
 
   @ApiProperty({ enum: CONNECTION_STATUSES, example: "RECONNECT_REQUIRED" })
   status!: string;
 
   @ApiProperty({
+    type: String,
     example: "https://accounts.google.com/o/oauth2/v2/auth?client_id=..."
   })
   authorizationUrl!: string;
 }
 
 export class OAuthCallbackResponseDto {
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ type: String, format: "uuid" })
   connectionId!: string;
 }
 
 export class ConnectionResponseDto {
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ type: String, format: "uuid" })
   id!: string;
 
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ type: String, format: "uuid" })
   tenantId!: string;
 
-  @ApiProperty({ example: "user-123" })
+  @ApiProperty({ type: String, example: "user-123" })
   userId!: string;
 
-  @ApiProperty({ example: "google" })
+  @ApiProperty({ type: String, example: "google" })
   providerKey!: string;
 
-  @ApiProperty({ nullable: true, example: "provider-account-123" })
+  @ApiProperty({ type: String, nullable: true, example: "provider-account-123" })
   providerAccountId!: string | null;
 
-  @ApiProperty({ nullable: true, example: "Ada Lovelace" })
+  @ApiProperty({ type: String, nullable: true, example: "Ada Lovelace" })
   displayName!: string | null;
 
   @ApiProperty({
@@ -509,6 +571,93 @@ export class ListConnectionsResponseDto {
   connections!: ConnectionResponseDto[];
 }
 
+export class AdminConnectionResponseDto extends ConnectionResponseDto {
+  @ApiPropertyOptional({ type: String, nullable: true, example: "Acme Inc." })
+  tenantName!: string | null;
+}
+
+export class ListAdminConnectionsResponseDto {
+  @ApiProperty({ type: [AdminConnectionResponseDto] })
+  connections!: AdminConnectionResponseDto[];
+}
+
+export class WebhookDeliveryResponseDto {
+  @ApiProperty({ type: String, format: "uuid" })
+  id!: string;
+
+  @ApiProperty({ type: String, format: "uuid" })
+  tenantId!: string;
+
+  @ApiProperty({ type: String, example: "oauth.connection.succeeded" })
+  type!: string;
+
+  @ApiProperty({ type: "object", additionalProperties: true })
+  payload!: unknown;
+
+  @ApiProperty({ enum: WEBHOOK_DELIVERY_STATUSES, example: "PENDING" })
+  status!: string;
+
+  @ApiProperty({ type: Number, example: 1 })
+  attemptCount!: number;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  nextAttemptAt!: string;
+
+  @ApiProperty({ type: String, format: "date-time", nullable: true })
+  lockedUntil!: string | null;
+
+  @ApiProperty({ type: String, nullable: true, example: "Webhook returned HTTP 500" })
+  lastError!: string | null;
+
+  @ApiProperty({ type: String, format: "date-time", nullable: true })
+  deliveredAt!: string | null;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  createdAt!: string;
+
+  @ApiProperty({ type: String, format: "date-time" })
+  updatedAt!: string;
+}
+
+export class ListWebhookDeliveriesResponseDto {
+  @ApiProperty({ type: [WebhookDeliveryResponseDto] })
+  deliveries!: WebhookDeliveryResponseDto[];
+}
+
+export class TestOAuthWebhookRequestDto {
+  @ApiPropertyOptional({
+    type: Boolean,
+    example: false,
+    description: "When true, attempts immediate delivery after enqueueing the test event."
+  })
+  sendNow?: boolean;
+}
+
+export class WebhookDeliveryResultResponseDto {
+  @ApiProperty({ type: Boolean, example: true })
+  claimed!: boolean;
+
+  @ApiPropertyOptional({ type: Boolean, example: true })
+  delivered?: boolean;
+
+  @ApiPropertyOptional({ type: Boolean, example: true })
+  retryScheduled?: boolean;
+
+  @ApiPropertyOptional({ type: Boolean, example: true })
+  terminal?: boolean;
+
+  @ApiPropertyOptional({ type: Boolean, example: true })
+  disabled?: boolean;
+}
+
+export class WebhookDeliveryActionResponseDto {
+  @ApiProperty({ type: WebhookDeliveryResponseDto })
+  delivery!: WebhookDeliveryResponseDto;
+
+  @ApiPropertyOptional({ type: WebhookDeliveryResultResponseDto })
+  deliveryResult?: WebhookDeliveryResultResponseDto;
+}
+
 export class IssueTokenRequestDto {
   @ApiProperty({
     type: [String],
@@ -519,6 +668,7 @@ export class IssueTokenRequestDto {
 
 export class IssueTokenResponseDto {
   @ApiProperty({
+    type: String,
     description: "Fresh provider access token for the requested connection."
   })
   accessToken!: string;
@@ -526,10 +676,10 @@ export class IssueTokenResponseDto {
   @ApiProperty({ type: String, format: "date-time", nullable: true })
   expiresAt!: string | null;
 
-  @ApiProperty({ example: "google" })
+  @ApiProperty({ type: String, example: "google" })
   providerKey!: string;
 
-  @ApiProperty({ format: "uuid" })
+  @ApiProperty({ type: String, format: "uuid" })
   connectionId!: string;
 
   @ApiProperty({
@@ -548,6 +698,7 @@ export class ProxyRequestDto {
   method!: string;
 
   @ApiProperty({
+    type: String,
     example: "https://gmail.googleapis.com/gmail/v1/users/me/messages/send"
   })
   url!: string;
@@ -573,6 +724,8 @@ export class ProxyResponseDto {
   status!: number;
 
   @ApiProperty({
+    type: "object",
+    additionalProperties: true,
     nullable: true,
     description: "Parsed JSON response, response text, or null for an empty response."
   })

@@ -106,6 +106,48 @@ export class ApiKeysService {
     };
   }
 
+  async listAdminApiKeys(input: { tenantId?: string } = {}) {
+    const apiKeys = await this.prisma.apiKey.findMany({
+      where: {
+        tenantId: input.tenantId
+      },
+      select: {
+        id: true,
+        tenantId: true,
+        name: true,
+        prefix: true,
+        status: true,
+        createdAt: true,
+        updatedAt: true,
+        lastUsedAt: true,
+        revokedAt: true,
+        tenant: {
+          select: {
+            name: true
+          }
+        }
+      },
+      orderBy: {
+        createdAt: "desc"
+      }
+    });
+
+    return {
+      apiKeys: apiKeys.map((apiKey) => ({
+        id: apiKey.id,
+        tenantId: apiKey.tenantId,
+        tenantName: apiKey.tenant.name,
+        name: apiKey.name,
+        prefix: apiKey.prefix,
+        status: apiKey.status,
+        createdAt: apiKey.createdAt,
+        updatedAt: apiKey.updatedAt,
+        lastUsedAt: apiKey.lastUsedAt,
+        revokedAt: apiKey.revokedAt
+      }))
+    };
+  }
+
   async authenticate(rawKey: string): Promise<AuthenticatedApiKey | null> {
     const prefix = parseApiKeyPrefix(rawKey);
     if (!prefix) {
@@ -113,9 +155,16 @@ export class ApiKeysService {
     }
 
     const apiKey = await this.prisma.apiKey.findUnique({
-      where: { prefix }
+      where: { prefix },
+      include: {
+        tenant: {
+          select: {
+            status: true
+          }
+        }
+      }
     });
-    if (!apiKey || apiKey.status !== "ACTIVE") {
+    if (!apiKey || apiKey.status !== "ACTIVE" || apiKey.tenant.status !== "ACTIVE") {
       return null;
     }
 

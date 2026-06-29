@@ -7,11 +7,12 @@
     "packages/*"
   ],
   "scripts": {
-    "build": "npm run build:packages && npm run build -w @oauth-vault/api && npm run build -w @oauth-vault/worker",
+    "build": "npm run build:packages && npm run build -w @oauth-vault/api && npm run build -w @oauth-vault/worker && npm run build -w @oauth-vault/dashboard",
     "build:packages": "npm run build -w @oauth-vault/crypto && npm run build -w @oauth-vault/providers && npm run build -w @oauth-vault/policy && npm run build -w @oauth-vault/server && npm run build -w @oauth-vault/sdk-node",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "dev": "npm run start:dev -w @oauth-vault/api",
+    "dev:dashboard": "npm run dev -w @oauth-vault/dashboard",
     "start:api": "npm run start -w @oauth-vault/api",
     "start:worker": "npm run start -w @oauth-vault/worker",
     "test": "npm run build:packages && vitest run",

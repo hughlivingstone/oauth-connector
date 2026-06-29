@@ -27,6 +27,23 @@ curl -X POST http://localhost:3000/v1/tenants \
   -d '{"name":"Local"}'
 ```
 
+## Admin Dashboard
+
+The repo includes a React/Vite admin dashboard in `apps/dashboard`.
+
+For local UI development, run the API and dashboard separately:
+
+```bash
+npm run dev
+npm run dev:dashboard
+```
+
+The dashboard dev server proxies `/v1/*` requests to `http://localhost:3000`.
+For deployment, `npm run build` builds the dashboard into
+`apps/dashboard/dist`, and the Nest API serves those static assets from the same
+process. The Docker image copies the built dashboard alongside the API and
+worker, so operators can keep the simple one-image deployment model.
+
 ## API Docs
 
 When the API is running locally, the OpenAPI UI is available at:

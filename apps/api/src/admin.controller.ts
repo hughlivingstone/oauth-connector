@@ -15,6 +15,7 @@ import { OAuthWebhookService } from "@oauth-vault/server";
 import {
   ApiBadRequestResponse,
   ApiBody,
+  ApiCreatedResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
@@ -32,16 +33,29 @@ import {
 import { AdminGuard } from "./admin.guard";
 import { ApiKeysService } from "./api-keys.service";
 import {
+  AdminCreateTenantRequestDto,
+  CONNECTION_STATUSES,
+  ConnectionResponseDto,
+  DeleteTenantResponseDto,
+  ListAdminApiKeysResponseDto,
+  ListAdminConnectionsResponseDto,
   ListApiKeysResponseDto,
   ListConnectionsResponseDto,
   ListProvidersResponseDto,
   ListTenantsResponseDto,
+  ListWebhookDeliveriesResponseDto,
   OAuthWebhookConfigResponseDto,
   ProviderConfigResponseDto,
   ProviderScopesResponseDto,
+  TestOAuthWebhookRequestDto,
   TenantDetailResponseDto,
+  TenantResponseDto,
+  UpdateTenantRequestDto,
+  UpdateTenantStatusRequestDto,
   UpdateOAuthWebhookConfigRequestDto,
-  UpdateProviderConfigRequestDto
+  UpdateProviderConfigRequestDto,
+  WEBHOOK_DELIVERY_STATUSES,
+  WebhookDeliveryActionResponseDto
 } from "./api-docs.dto";
 import { ConnectionsService } from "./connections.service";
 import { ADMIN_API_KEY_SECURITY, ADMIN_SESSION_COOKIE_SECURITY } from "./openapi";
@@ -80,6 +94,49 @@ export class AdminController {
     return this.tenants.listTenants();
   }
 
+  @Post("/v1/admin/tenants")
+  @RequireAdminRole("EDITOR")
+  @ApiOperation({ summary: "Create a tenant from the admin dashboard" })
+  @ApiBody({ type: AdminCreateTenantRequestDto })
+  @ApiCreatedResponse({ type: TenantResponseDto })
+  @ApiBadRequestResponse({ description: "Tenant status is invalid." })
+  async createAdminTenant(
+    @Req() request: AdminAuthenticatedRequest,
+    @Body() body: AdminCreateTenantRequestDto
+  ) {
+    return this.tenants.createTenant({
+      name: body?.name,
+      status: body?.status,
+      actor: adminAuditActor(request.adminAuth)
+    });
+  }
+
+  @Get("/v1/admin/connections")
+  @ApiOperation({ summary: "List connections across tenants for the admin dashboard" })
+  @ApiQuery({ name: "tenantId", required: false, format: "uuid" })
+  @ApiQuery({ name: "providerKey", required: false, example: "google" })
+  @ApiQuery({ name: "status", required: false, enum: CONNECTION_STATUSES })
+  @ApiOkResponse({ type: ListAdminConnectionsResponseDto })
+  @ApiBadRequestResponse({ description: "Connection status is invalid." })
+  async listAdminConnections(
+    @Query("tenantId") tenantId?: string,
+    @Query("providerKey") providerKey?: string,
+    @Query("status") status?: string
+  ) {
+    return this.connections.listAdminConnections({ tenantId, providerKey, status });
+  }
+
+  @Get("/v1/admin/api-keys")
+  @ApiOperation({
+    summary: "List API key metadata across tenants",
+    description: "Raw API key secrets and hashes are never returned."
+  })
+  @ApiQuery({ name: "tenantId", required: false, format: "uuid" })
+  @ApiOkResponse({ type: ListAdminApiKeysResponseDto })
+  async listAdminApiKeys(@Query("tenantId") tenantId?: string) {
+    return this.apiKeys.listAdminApiKeys({ tenantId });
+  }
+
   @Get("/v1/admin/tenants/:tenantId")
   @ApiOperation({ summary: "Get tenant dashboard detail" })
   @ApiParam({ name: "tenantId", format: "uuid" })
@@ -87,6 +144,62 @@ export class AdminController {
   @ApiNotFoundResponse({ description: "Tenant not found." })
   async getTenant(@Param("tenantId") tenantId: string) {
     return this.tenants.getTenant({ tenantId });
+  }
+
+  @Put("/v1/admin/tenants/:tenantId")
+  @RequireAdminRole("EDITOR")
+  @ApiOperation({ summary: "Update tenant dashboard metadata" })
+  @ApiParam({ name: "tenantId", format: "uuid" })
+  @ApiBody({ type: UpdateTenantRequestDto })
+  @ApiOkResponse({ type: TenantDetailResponseDto })
+  @ApiBadRequestResponse({ description: "Tenant update input is invalid." })
+  @ApiNotFoundResponse({ description: "Tenant not found." })
+  async updateTenant(
+    @Req() request: AdminAuthenticatedRequest,
+    @Param("tenantId") tenantId: string,
+    @Body() body: UpdateTenantRequestDto
+  ) {
+    return this.tenants.updateTenant({
+      tenantId,
+      name: body?.name,
+      actor: adminAuditActor(request.adminAuth)
+    });
+  }
+
+  @Put("/v1/admin/tenants/:tenantId/status")
+  @RequireAdminRole("EDITOR")
+  @ApiOperation({ summary: "Update tenant status" })
+  @ApiParam({ name: "tenantId", format: "uuid" })
+  @ApiBody({ type: UpdateTenantStatusRequestDto })
+  @ApiOkResponse({ type: TenantDetailResponseDto })
+  @ApiBadRequestResponse({ description: "Tenant status is invalid." })
+  @ApiNotFoundResponse({ description: "Tenant not found." })
+  async updateTenantStatus(
+    @Req() request: AdminAuthenticatedRequest,
+    @Param("tenantId") tenantId: string,
+    @Body() body: UpdateTenantStatusRequestDto
+  ) {
+    return this.tenants.updateTenantStatus({
+      tenantId,
+      status: body?.status,
+      actor: adminAuditActor(request.adminAuth)
+    });
+  }
+
+  @Delete("/v1/admin/tenants/:tenantId")
+  @RequireAdminRole("ADMIN")
+  @ApiOperation({ summary: "Delete a tenant" })
+  @ApiParam({ name: "tenantId", format: "uuid" })
+  @ApiOkResponse({ type: DeleteTenantResponseDto })
+  @ApiNotFoundResponse({ description: "Tenant not found." })
+  async deleteTenant(
+    @Req() request: AdminAuthenticatedRequest,
+    @Param("tenantId") tenantId: string
+  ) {
+    return this.tenants.deleteTenant({
+      tenantId,
+      actor: adminAuditActor(request.adminAuth)
+    });
   }
 
   @Get("/v1/admin/tenants/:tenantId/api-keys")
@@ -116,6 +229,25 @@ export class AdminController {
   ) {
     await this.tenants.requireTenant(tenantId);
     return this.connections.listConnections({ tenantId, userId, providerKey });
+  }
+
+  @Delete("/v1/admin/tenants/:tenantId/connections/:connectionId")
+  @RequireAdminRole("EDITOR")
+  @ApiOperation({ summary: "Revoke a tenant connection as an admin" })
+  @ApiParam({ name: "tenantId", format: "uuid" })
+  @ApiParam({ name: "connectionId", format: "uuid" })
+  @ApiOkResponse({ type: ConnectionResponseDto })
+  @ApiNotFoundResponse({ description: "Connection not found." })
+  async revokeAdminConnection(
+    @Req() request: AdminAuthenticatedRequest,
+    @Param("tenantId") tenantId: string,
+    @Param("connectionId") connectionId: string
+  ) {
+    return this.connections.revokeConnection({
+      tenantId,
+      connectionId,
+      actor: adminAuditActor(request.adminAuth)
+    });
   }
 
   @Get("/v1/admin/providers")
@@ -252,4 +384,74 @@ export class AdminController {
       actor: adminAuditActor(request.adminAuth)
     });
   }
+
+  @Get("/v1/admin/tenants/:tenantId/oauth-webhook/deliveries")
+  @ApiOperation({ summary: "List recent OAuth webhook deliveries for a tenant" })
+  @ApiParam({ name: "tenantId", format: "uuid" })
+  @ApiQuery({ name: "status", required: false, enum: WEBHOOK_DELIVERY_STATUSES })
+  @ApiQuery({ name: "limit", required: false, example: 25 })
+  @ApiOkResponse({ type: ListWebhookDeliveriesResponseDto })
+  @ApiBadRequestResponse({ description: "Webhook delivery status or limit is invalid." })
+  @ApiNotFoundResponse({ description: "Tenant not found." })
+  async listOAuthWebhookDeliveries(
+    @Param("tenantId") tenantId: string,
+    @Query("status") status?: string,
+    @Query("limit") limit?: string
+  ) {
+    return this.oauthWebhooks.listDeliveries({
+      tenantId,
+      status,
+      limit: parseOptionalInteger(limit)
+    });
+  }
+
+  @Post("/v1/admin/tenants/:tenantId/oauth-webhook/test")
+  @RequireAdminRole("EDITOR")
+  @ApiOperation({ summary: "Enqueue or send a test OAuth webhook event" })
+  @ApiParam({ name: "tenantId", format: "uuid" })
+  @ApiBody({ type: TestOAuthWebhookRequestDto })
+  @ApiCreatedResponse({ type: WebhookDeliveryActionResponseDto })
+  @ApiBadRequestResponse({ description: "OAuth webhook config is disabled or missing." })
+  @ApiNotFoundResponse({ description: "Tenant not found." })
+  async enqueueOAuthWebhookTestEvent(
+    @Req() request: AdminAuthenticatedRequest,
+    @Param("tenantId") tenantId: string,
+    @Body() body: TestOAuthWebhookRequestDto
+  ) {
+    return this.oauthWebhooks.enqueueTestEvent({
+      tenantId,
+      sendNow: body?.sendNow,
+      actor: adminAuditActor(request.adminAuth)
+    });
+  }
+
+  @Post("/v1/admin/tenants/:tenantId/oauth-webhook/deliveries/:deliveryId/retry")
+  @RequireAdminRole("EDITOR")
+  @ApiOperation({ summary: "Retry a failed OAuth webhook delivery" })
+  @ApiParam({ name: "tenantId", format: "uuid" })
+  @ApiParam({ name: "deliveryId", format: "uuid" })
+  @ApiBody({ type: TestOAuthWebhookRequestDto })
+  @ApiOkResponse({ type: WebhookDeliveryActionResponseDto })
+  @ApiBadRequestResponse({ description: "Only failed webhook deliveries can be retried." })
+  @ApiNotFoundResponse({ description: "Tenant or webhook delivery not found." })
+  async retryOAuthWebhookDelivery(
+    @Req() request: AdminAuthenticatedRequest,
+    @Param("tenantId") tenantId: string,
+    @Param("deliveryId") deliveryId: string,
+    @Body() body: TestOAuthWebhookRequestDto
+  ) {
+    return this.oauthWebhooks.retryFailedDelivery({
+      tenantId,
+      deliveryId,
+      sendNow: body?.sendNow,
+      actor: adminAuditActor(request.adminAuth)
+    });
+  }
+}
+
+function parseOptionalInteger(value: string | undefined): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  return Number(value);
 }

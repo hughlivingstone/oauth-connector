@@ -100,14 +100,21 @@ describe("OpenAPI docs", () => {
         "/v1/admin/invites/{id}",
         "/v1/admin/invites/{token}/accept",
         "/v1/admin/tenants",
+        "/v1/admin/connections",
+        "/v1/admin/api-keys",
         "/v1/admin/tenants/{tenantId}",
+        "/v1/admin/tenants/{tenantId}/status",
         "/v1/admin/tenants/{tenantId}/api-keys",
         "/v1/admin/tenants/{tenantId}/connections",
+        "/v1/admin/tenants/{tenantId}/connections/{connectionId}",
         "/v1/admin/providers",
         "/v1/admin/providers/{providerKey}/scopes",
         "/v1/admin/tenants/{tenantId}/provider-configs/{providerKey}",
         "/v1/admin/tenants/{tenantId}/oauth-webhook",
         "/v1/admin/tenants/{tenantId}/oauth-webhook/rotate-secret",
+        "/v1/admin/tenants/{tenantId}/oauth-webhook/deliveries",
+        "/v1/admin/tenants/{tenantId}/oauth-webhook/test",
+        "/v1/admin/tenants/{tenantId}/oauth-webhook/deliveries/{deliveryId}/retry",
         "/v1/connections/authorize",
         "/v1/oauth/callback",
         "/v1/connections",
@@ -135,6 +142,9 @@ describe("OpenAPI docs", () => {
     expect(document.paths["/v1/admin/tenants"]?.get?.security).toContainEqual({
       [ADMIN_SESSION_COOKIE_SECURITY]: []
     });
+    expect(document.paths["/v1/admin/connections"]?.get?.security).toContainEqual({
+      [ADMIN_API_KEY_SECURITY]: []
+    });
     expect(
       document.paths["/v1/admin/tenants/{tenantId}/api-keys"]?.get?.security
     ).toContainEqual({
@@ -144,13 +154,23 @@ describe("OpenAPI docs", () => {
 
     expect(document.components?.schemas).toHaveProperty("AuthorizeConnectionRequestDto");
     expect(document.components?.schemas).toHaveProperty("ConnectionResponseDto");
+    expect(document.components?.schemas).toHaveProperty("AdminConnectionResponseDto");
+    expect(document.components?.schemas).toHaveProperty("ListAdminConnectionsResponseDto");
     expect(document.components?.schemas).toHaveProperty("ListTenantsResponseDto");
+    expect(document.components?.schemas).toHaveProperty("AdminCreateTenantRequestDto");
+    expect(document.components?.schemas).toHaveProperty("UpdateTenantStatusRequestDto");
     expect(document.components?.schemas).toHaveProperty("ApiKeyMetadataResponseDto");
+    expect(document.components?.schemas).toHaveProperty("AdminApiKeyMetadataResponseDto");
+    expect(document.components?.schemas).toHaveProperty("ListAdminApiKeysResponseDto");
     expect(document.components?.schemas).toHaveProperty("ListProvidersResponseDto");
     expect(document.components?.schemas).toHaveProperty("ProviderScopesResponseDto");
     expect(document.components?.schemas).toHaveProperty("UpdateProviderConfigRequestDto");
     expect(document.components?.schemas).toHaveProperty("UpdateOAuthWebhookConfigRequestDto");
     expect(document.components?.schemas).toHaveProperty("OAuthWebhookConfigResponseDto");
+    expect(document.components?.schemas).toHaveProperty("WebhookDeliveryResponseDto");
+    expect(document.components?.schemas).toHaveProperty("ListWebhookDeliveriesResponseDto");
+    expect(document.components?.schemas).toHaveProperty("TestOAuthWebhookRequestDto");
+    expect(document.components?.schemas).toHaveProperty("WebhookDeliveryActionResponseDto");
     expect(document.components?.schemas).toHaveProperty("AdminLoginRequestDto");
     expect(document.components?.schemas).toHaveProperty("AdminUserResponseDto");
     expect(document.components?.schemas).toHaveProperty("CreateAdminInviteResponseDto");

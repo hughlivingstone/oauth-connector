@@ -19,6 +19,16 @@ import { PrismaService } from "./prisma.service";
 export const OAUTH_WEBHOOK_SIGNING_PURPOSE = "oauth_webhook_signing_secret";
 export const OAUTH_WEBHOOK_SUCCESS_EVENT = "oauth.connection.succeeded";
 export const OAUTH_WEBHOOK_FAILURE_EVENT = "oauth.connection.failed";
+export const OAUTH_WEBHOOK_TEST_EVENT = "oauth.webhook.test";
+
+const WEBHOOK_DELIVERY_STATUSES = [
+  "PENDING",
+  "DELIVERING",
+  "DELIVERED",
+  "FAILED",
+  "DISABLED"
+] as const;
+type WebhookDeliveryStatusValue = (typeof WEBHOOK_DELIVERY_STATUSES)[number];
 
 export interface AuditActorInput {
   actorType?: string;
@@ -41,6 +51,26 @@ export interface OAuthWebhookDeliveryResult {
   retryScheduled?: boolean;
   terminal?: boolean;
   disabled?: boolean;
+}
+
+export interface OAuthWebhookDeliveryResponse {
+  id: string;
+  tenantId: string;
+  type: string;
+  payload: unknown;
+  status: string;
+  attemptCount: number;
+  nextAttemptAt: Date;
+  lockedUntil: Date | null;
+  lastError: string | null;
+  deliveredAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface OAuthWebhookDashboardDeliveryResponse {
+  delivery: OAuthWebhookDeliveryResponse;
+  deliveryResult?: OAuthWebhookDeliveryResult;
 }
 
 interface FetchLikeResponse {
@@ -203,6 +233,127 @@ export class OAuthWebhookService {
       metadata: {}
     });
     return formatConfig(updated);
+  }
+
+  async listDeliveries(input: {
+    tenantId: string;
+    status?: string;
+    limit?: number;
+  }): Promise<{ deliveries: OAuthWebhookDeliveryResponse[] }> {
+    await this.requireTenant(input.tenantId);
+    const status = input.status ? normalizeDeliveryStatus(input.status) : undefined;
+    const deliveries = await this.prisma.webhookDelivery.findMany({
+      where: {
+        tenantId: input.tenantId,
+        status
+      },
+      orderBy: {
+        createdAt: "desc"
+      },
+      take: normalizeDeliveryLimit(input.limit)
+    });
+
+    return {
+      deliveries: deliveries.map(formatDelivery)
+    };
+  }
+
+  async enqueueTestEvent(input: {
+    tenantId: string;
+    actor?: AuditActorInput;
+    sendNow?: boolean;
+  }): Promise<OAuthWebhookDashboardDeliveryResponse> {
+    await this.requireTenant(input.tenantId);
+    const delivery = await this.enqueueOAuthEvent({
+      tenantId: input.tenantId,
+      type: OAUTH_WEBHOOK_TEST_EVENT,
+      payload: {
+        test: true,
+        requestedByActorType: input.actor?.actorType
+      }
+    });
+    if (!delivery) {
+      throw new BadRequestException("OAuth webhook config is disabled or missing");
+    }
+
+    await this.audit.write({
+      tenantId: input.tenantId,
+      actorType: input.actor?.actorType ?? "system",
+      actorId: input.actor?.actorId,
+      eventType: "oauth_webhook.test_enqueued",
+      metadata: {
+        eventId: delivery.id,
+        sendNow: input.sendNow ?? false
+      }
+    });
+
+    if (!input.sendNow) {
+      return { delivery: formatDelivery(delivery) };
+    }
+
+    const deliveryResult = await this.deliver(delivery.id);
+    const latest = await this.prisma.webhookDelivery.findUnique({
+      where: { id: delivery.id }
+    });
+    return {
+      delivery: formatDelivery(latest ?? delivery),
+      deliveryResult
+    };
+  }
+
+  async retryFailedDelivery(input: {
+    tenantId: string;
+    deliveryId: string;
+    actor?: AuditActorInput;
+    sendNow?: boolean;
+  }): Promise<OAuthWebhookDashboardDeliveryResponse> {
+    await this.requireTenant(input.tenantId);
+    const delivery = await this.prisma.webhookDelivery.findFirst({
+      where: {
+        id: input.deliveryId,
+        tenantId: input.tenantId
+      }
+    });
+    if (!delivery) {
+      throw new NotFoundException("Webhook delivery not found");
+    }
+    if (delivery.status !== "FAILED") {
+      throw new BadRequestException("Only failed webhook deliveries can be retried");
+    }
+
+    const now = new Date();
+    const updated = await this.prisma.webhookDelivery.update({
+      where: { id: delivery.id },
+      data: {
+        status: "PENDING",
+        nextAttemptAt: now,
+        lockedUntil: null,
+        lastError: null
+      }
+    });
+    await this.audit.write({
+      tenantId: input.tenantId,
+      actorType: input.actor?.actorType ?? "system",
+      actorId: input.actor?.actorId,
+      eventType: "oauth_webhook.retry_requested",
+      metadata: {
+        eventId: delivery.id,
+        sendNow: input.sendNow ?? false
+      }
+    });
+
+    if (!input.sendNow) {
+      return { delivery: formatDelivery(updated) };
+    }
+
+    const deliveryResult = await this.deliver(delivery.id);
+    const latest = await this.prisma.webhookDelivery.findUnique({
+      where: { id: delivery.id }
+    });
+    return {
+      delivery: formatDelivery(latest ?? updated),
+      deliveryResult
+    };
   }
 
   async enqueueOAuthSuccess(input: {
@@ -583,6 +734,36 @@ function formatConfig(config: OAuthWebhookConfig): OAuthWebhookConfigResponse {
   };
 }
 
+function formatDelivery(delivery: {
+  id: string;
+  tenantId: string;
+  type: string;
+  payload: unknown;
+  status: string;
+  attemptCount: number;
+  nextAttemptAt: Date;
+  lockedUntil: Date | null;
+  lastError: string | null;
+  deliveredAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}): OAuthWebhookDeliveryResponse {
+  return {
+    id: delivery.id,
+    tenantId: delivery.tenantId,
+    type: delivery.type,
+    payload: delivery.payload,
+    status: delivery.status,
+    attemptCount: delivery.attemptCount,
+    nextAttemptAt: delivery.nextAttemptAt,
+    lockedUntil: delivery.lockedUntil,
+    lastError: delivery.lastError,
+    deliveredAt: delivery.deliveredAt,
+    createdAt: delivery.createdAt,
+    updatedAt: delivery.updatedAt
+  };
+}
+
 function normalizeWebhookUrl(value: string): string {
   let url: URL;
   try {
@@ -594,6 +775,23 @@ function normalizeWebhookUrl(value: string): string {
     throw new BadRequestException("Webhook URL must use http or https");
   }
   return url.toString();
+}
+
+function normalizeDeliveryStatus(status: string): WebhookDeliveryStatusValue {
+  if ((WEBHOOK_DELIVERY_STATUSES as readonly string[]).includes(status)) {
+    return status as WebhookDeliveryStatusValue;
+  }
+  throw new BadRequestException("Webhook delivery status is invalid");
+}
+
+function normalizeDeliveryLimit(limit: number | undefined): number {
+  if (limit === undefined) {
+    return 25;
+  }
+  if (!Number.isInteger(limit) || limit < 1) {
+    throw new BadRequestException("Webhook delivery limit is invalid");
+  }
+  return Math.min(limit, 100);
 }
 
 class WebhookHttpError extends Error {
