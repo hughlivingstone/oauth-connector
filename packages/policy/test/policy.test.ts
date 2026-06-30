@@ -89,6 +89,51 @@ describe("proxy policy", () => {
     ).toBe("proxy_url_not_allowed");
   });
 
+  it("supports wildcard proxy paths and alternate scope rules", () => {
+    const rules = [
+      {
+        method: "GET",
+        origin: "https://api.github.com",
+        path: "/repos/*/issues",
+        requiredScopes: ["public_repo"]
+      },
+      {
+        method: "GET",
+        origin: "https://api.github.com",
+        path: "/repos/*/issues",
+        requiredScopes: ["repo"]
+      }
+    ];
+
+    expect(
+      evaluateProxyPolicy({
+        tenantId: "tenant-1",
+        connection: {
+          ...connection,
+          providerKey: "github",
+          grantedScopes: ["repo"]
+        },
+        method: "GET",
+        url: "https://api.github.com/repos/openai/codex/issues",
+        proxyRules: rules
+      })
+    ).toEqual({ allowed: true });
+
+    expect(
+      evaluateProxyPolicy({
+        tenantId: "tenant-1",
+        connection: {
+          ...connection,
+          providerKey: "github",
+          grantedScopes: []
+        },
+        method: "GET",
+        url: "https://api.github.com/repos/openai/codex/issues",
+        proxyRules: rules
+      }).reason
+    ).toBe("missing_required_scope:public_repo,repo");
+  });
+
   it("returns a stable denial for providers without proxy support", () => {
     expect(
       evaluateProxyPolicy({

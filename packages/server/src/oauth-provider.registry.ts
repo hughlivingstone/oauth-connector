@@ -2,10 +2,19 @@ import { BadRequestException, Inject, Injectable } from "@nestjs/common";
 import {
   BASELINE_GOOGLE_SCOPES,
   BASELINE_MICROSOFT_SCOPES,
+  DEFAULT_GITHUB_SCOPES,
   DEFAULT_GOOGLE_SCOPES,
   DEFAULT_MICROSOFT_SCOPES,
+  DEFAULT_NOTION_SCOPES,
   DEFAULT_SLACK_SCOPES,
   ExchangeCodeInput,
+  GITHUB_API_ORIGIN,
+  GITHUB_PROVIDER_KEY,
+  GITHUB_PUBLIC_REPO_SCOPE,
+  GITHUB_REPO_SCOPE,
+  GITHUB_SCOPES,
+  GitHubOAuthClient,
+  GitHubOAuthError,
   GOOGLE_GMAIL_ORIGIN,
   GOOGLE_GMAIL_SEND_SCOPE,
   GOOGLE_PROVIDER_KEY,
@@ -17,6 +26,15 @@ import {
   MICROSOFT_SEND_MAIL_SCOPE,
   MicrosoftOAuthClient,
   MicrosoftOAuthError,
+  NOTION_API_ORIGIN,
+  NOTION_COMMENTS_INSERT_SCOPE,
+  NOTION_CONTENT_INSERT_SCOPE,
+  NOTION_CONTENT_READ_SCOPE,
+  NOTION_CONTENT_UPDATE_SCOPE,
+  NOTION_PROVIDER_KEY,
+  NOTION_SCOPES,
+  NotionOAuthClient,
+  NotionOAuthError,
   RefreshTokenInput,
   SLACK_API_ORIGIN,
   SLACK_CHAT_WRITE_SCOPE,
@@ -24,21 +42,31 @@ import {
   SLACK_SCOPES,
   SlackOAuthClient,
   SlackOAuthError,
+  buildGitHubAuthorizationUrl,
   buildGoogleAuthorizationUrl,
   buildMicrosoftAuthorizationUrl,
+  buildNotionAuthorizationUrl,
   buildSlackAuthorizationUrl,
+  resolveGitHubGrantedScopes,
+  resolveGitHubOAuthScopes,
   resolveGoogleGrantedScopes,
   resolveGoogleOAuthScopes,
   resolveMicrosoftGrantedScopes,
   resolveMicrosoftOAuthScopes,
+  resolveNotionGrantedScopes,
+  resolveNotionOAuthScopes,
   resolveSlackGrantedScopes,
   resolveSlackOAuthScopes,
+  validateGitHubScopes,
   validateGoogleScopes,
   validateMicrosoftScopes,
+  validateNotionScopes,
   validateSlackScopes
 } from "@oauth-vault/providers";
+import { GITHUB_CLIENT } from "./github.provider";
 import { GOOGLE_CLIENT } from "./google.provider";
 import { MICROSOFT_CLIENT } from "./microsoft.provider";
+import { NOTION_CLIENT } from "./notion.provider";
 import { SLACK_CLIENT } from "./slack.provider";
 
 export type ProviderRefreshFailureAction = "retry" | "reconnect_required";
@@ -138,14 +166,24 @@ export class OAuthProviderRegistry {
 
 export const oauthProvidersProvider = {
   provide: OAUTH_PROVIDERS,
-  inject: [MICROSOFT_CLIENT, GOOGLE_CLIENT, SLACK_CLIENT],
+  inject: [
+    MICROSOFT_CLIENT,
+    GOOGLE_CLIENT,
+    GITHUB_CLIENT,
+    NOTION_CLIENT,
+    SLACK_CLIENT
+  ],
   useFactory: (
     microsoft: MicrosoftOAuthClient,
     google: GoogleOAuthClient,
+    github: GitHubOAuthClient,
+    notion: NotionOAuthClient,
     slack: SlackOAuthClient
   ): OAuthProvider[] => [
     createMicrosoftOAuthProvider(microsoft),
     createGoogleOAuthProvider(google),
+    createGitHubOAuthProvider(github),
+    createNotionOAuthProvider(notion),
     createSlackOAuthProvider(slack)
   ]
 };
@@ -234,6 +272,124 @@ export function createGoogleOAuthProvider(google: GoogleOAuthClient): OAuthProvi
   };
 }
 
+export function createGitHubOAuthProvider(github: GitHubOAuthClient): OAuthProvider {
+  return {
+    key: GITHUB_PROVIDER_KEY,
+    displayName: "GitHub",
+    clientIdConfigKey: "GITHUB_CLIENT_ID",
+    clientSecretConfigKey: "GITHUB_CLIENT_SECRET",
+    capabilities: ["oauth", "proxy"],
+    refreshMode: "none",
+    baselineScopes: [],
+    supportedScopes: GITHUB_SCOPES,
+    defaultScopes: DEFAULT_GITHUB_SCOPES,
+    scopeMetadata: GITHUB_SCOPES.map((scope) => ({
+      scope,
+      label: scope,
+      group: githubScopeGroup(scope)
+    })),
+    proxyRules: [
+      {
+        method: "GET",
+        origin: GITHUB_API_ORIGIN,
+        path: "/user",
+        requiredScopes: []
+      },
+      {
+        method: "GET",
+        origin: GITHUB_API_ORIGIN,
+        path: "/repos/*/issues",
+        requiredScopes: [GITHUB_PUBLIC_REPO_SCOPE]
+      },
+      {
+        method: "GET",
+        origin: GITHUB_API_ORIGIN,
+        path: "/repos/*/issues",
+        requiredScopes: [GITHUB_REPO_SCOPE]
+      }
+    ],
+    validateConfigScopes: validateGitHubScopes,
+    resolveAuthorizationScopes: resolveGitHubOAuthScopes,
+    buildAuthorizationUrl: buildGitHubAuthorizationUrl,
+    exchangeCode: (input) => github.exchangeCode(input),
+    refresh: (input) => github.refresh(input),
+    getIdentity: async (accessToken) => {
+      const me = await github.getMe(accessToken);
+      return {
+        providerAccountId: me.id === undefined ? me.login : String(me.id),
+        displayName: me.name ?? me.login ?? me.email ?? undefined
+      };
+    },
+    resolveGrantedScopes: resolveGitHubGrantedScopes,
+    classifyRefreshFailure: classifyGitHubRefreshFailure
+  };
+}
+
+export function createNotionOAuthProvider(notion: NotionOAuthClient): OAuthProvider {
+  return {
+    key: NOTION_PROVIDER_KEY,
+    displayName: "Notion",
+    clientIdConfigKey: "NOTION_CLIENT_ID",
+    clientSecretConfigKey: "NOTION_CLIENT_SECRET",
+    capabilities: ["oauth", "refresh", "proxy"],
+    refreshMode: "rotating_refresh",
+    baselineScopes: [],
+    supportedScopes: NOTION_SCOPES,
+    defaultScopes: DEFAULT_NOTION_SCOPES,
+    scopeMetadata: NOTION_SCOPES.map((scope) => ({
+      scope,
+      label: notionScopeLabel(scope),
+      group: scope.split(":")[0]
+    })),
+    proxyRules: [
+      {
+        method: "POST",
+        origin: NOTION_API_ORIGIN,
+        path: "/v1/search",
+        requiredScopes: [NOTION_CONTENT_READ_SCOPE]
+      },
+      {
+        method: "GET",
+        origin: NOTION_API_ORIGIN,
+        path: "/v1/pages/*",
+        requiredScopes: [NOTION_CONTENT_READ_SCOPE]
+      },
+      {
+        method: "PATCH",
+        origin: NOTION_API_ORIGIN,
+        path: "/v1/pages/*",
+        requiredScopes: [NOTION_CONTENT_UPDATE_SCOPE]
+      },
+      {
+        method: "POST",
+        origin: NOTION_API_ORIGIN,
+        path: "/v1/pages",
+        requiredScopes: [NOTION_CONTENT_INSERT_SCOPE]
+      },
+      {
+        method: "POST",
+        origin: NOTION_API_ORIGIN,
+        path: "/v1/comments",
+        requiredScopes: [NOTION_COMMENTS_INSERT_SCOPE]
+      }
+    ],
+    validateConfigScopes: validateNotionScopes,
+    resolveAuthorizationScopes: resolveNotionOAuthScopes,
+    buildAuthorizationUrl: buildNotionAuthorizationUrl,
+    exchangeCode: (input) => notion.exchangeCode(input),
+    refresh: (input) => notion.refresh(input),
+    getIdentity: async (accessToken) => {
+      const me = await notion.getMe(accessToken);
+      return {
+        providerAccountId: me.id,
+        displayName: me.name ?? me.bot?.workspace_name ?? me.person?.email
+      };
+    },
+    resolveGrantedScopes: resolveNotionGrantedScopes,
+    classifyRefreshFailure: classifyNotionRefreshFailure
+  };
+}
+
 export function createSlackOAuthProvider(slack: SlackOAuthClient): OAuthProvider {
   const rotating = slack.tokenRotationMode !== "disabled";
   return {
@@ -278,6 +434,37 @@ export function createSlackOAuthProvider(slack: SlackOAuthClient): OAuthProvider
     resolveGrantedScopes: resolveSlackGrantedScopes,
     classifyRefreshFailure: classifySlackRefreshFailure
   };
+}
+
+export function classifyGitHubRefreshFailure(
+  error: unknown
+): ProviderRefreshFailureAction | undefined {
+  if (!(error instanceof GitHubOAuthError)) {
+    return undefined;
+  }
+  if (["bad_verification_code", "incorrect_client_credentials"].includes(error.providerError ?? "")) {
+    return "reconnect_required";
+  }
+  return "retry";
+}
+
+export function classifyNotionRefreshFailure(
+  error: unknown
+): ProviderRefreshFailureAction | undefined {
+  if (!(error instanceof NotionOAuthError)) {
+    return undefined;
+  }
+  if (
+    [
+      "invalid_grant",
+      "invalid_client",
+      "unauthorized_client",
+      "invalid_request"
+    ].includes(error.providerError ?? "")
+  ) {
+    return "reconnect_required";
+  }
+  return "retry";
 }
 
 export function classifyMicrosoftRefreshFailure(
@@ -336,4 +523,21 @@ function googleScopeGroup(scope: string): string {
     return "calendar";
   }
   return "google";
+}
+
+function githubScopeGroup(scope: string): string {
+  if (scope.includes("repo")) {
+    return "repo";
+  }
+  if (scope.includes("org")) {
+    return "org";
+  }
+  if (scope.includes("project")) {
+    return "project";
+  }
+  return "user";
+}
+
+function notionScopeLabel(scope: string): string {
+  return scope.replace("content:", "").replace("comments:", "").replace("users:", "");
 }

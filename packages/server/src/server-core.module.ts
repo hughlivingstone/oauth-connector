@@ -2,8 +2,10 @@ import { Module } from "@nestjs/common";
 import { ConfigModule } from "@nestjs/config";
 import { AuditService } from "./audit.service";
 import { validateEnv } from "./config";
+import { GITHUB_CLIENT, githubClientProvider } from "./github.provider";
 import { GOOGLE_CLIENT, googleClientProvider } from "./google.provider";
 import { MICROSOFT_CLIENT, microsoftClientProvider } from "./microsoft.provider";
+import { NOTION_CLIENT, notionClientProvider } from "./notion.provider";
 import {
   OAUTH_PROVIDERS,
   OAuthProviderRegistry,
@@ -32,6 +34,8 @@ import { TokenVaultService } from "./token-vault.service";
     oauthProvidersProvider,
     microsoftClientProvider,
     googleClientProvider,
+    githubClientProvider,
+    notionClientProvider,
     slackClientProvider
   ],
   exports: [
@@ -45,6 +49,8 @@ import { TokenVaultService } from "./token-vault.service";
     OAUTH_PROVIDERS,
     MICROSOFT_CLIENT,
     GOOGLE_CLIENT,
+    GITHUB_CLIENT,
+    NOTION_CLIENT,
     SLACK_CLIENT
   ]
 })

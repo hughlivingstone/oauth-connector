@@ -85,7 +85,7 @@ export function evaluateProxyPolicy(input: ProxyPolicyInput): PolicyResult {
   }
 
   const urlRules = rules.filter(
-    (rule) => rule.origin === parsed.origin && rule.path === parsed.pathname
+    (rule) => rule.origin === parsed.origin && pathMatches(rule.path, parsed.pathname)
   );
   if (urlRules.length === 0) {
     return { allowed: false, reason: "proxy_url_not_allowed" };
@@ -98,9 +98,17 @@ export function evaluateProxyPolicy(input: ProxyPolicyInput): PolicyResult {
     return { allowed: false, reason: "proxy_method_not_allowed" };
   }
 
-  const missingScopes = getMissingScopes(
-    input.connection?.grantedScopes ?? [],
-    methodRules[0].requiredScopes
+  const grantedScopes = input.connection?.grantedScopes ?? [];
+  if (
+    methodRules.some(
+      (rule) => getMissingScopes(grantedScopes, rule.requiredScopes).length === 0
+    )
+  ) {
+    return { allowed: true };
+  }
+
+  const missingScopes = unique(
+    methodRules.flatMap((rule) => getMissingScopes(grantedScopes, rule.requiredScopes))
   );
   if (missingScopes.length > 0) {
     return {
@@ -118,6 +126,27 @@ export function getMissingScopes(
 ): string[] {
   const granted = new Set(grantedScopes);
   return Array.from(new Set(requiredScopes)).filter((scope) => !granted.has(scope));
+}
+
+function pathMatches(pattern: string, path: string): boolean {
+  if (pattern === path) {
+    return true;
+  }
+  if (!pattern.includes("*")) {
+    return false;
+  }
+  const regex = new RegExp(
+    `^${pattern.split("*").map(escapeRegex).join("[^?]*")}$`
+  );
+  return regex.test(path);
+}
+
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function unique(values: readonly string[]): string[] {
+  return Array.from(new Set(values));
 }
 
 export function stripCallerAuthHeaders(

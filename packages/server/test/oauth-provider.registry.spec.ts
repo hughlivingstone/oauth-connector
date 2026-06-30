@@ -1,28 +1,41 @@
 import {
+  GitHubOAuthError,
   GoogleOAuthError,
   MicrosoftOAuthError,
+  NotionOAuthError,
   SlackOAuthError
 } from "@oauth-vault/providers";
 import { describe, expect, it, vi } from "vitest";
 import {
   OAuthProviderRegistry,
+  classifyGitHubRefreshFailure,
   classifyGoogleRefreshFailure,
   classifyMicrosoftRefreshFailure,
+  classifyNotionRefreshFailure,
   classifySlackRefreshFailure,
+  createGitHubOAuthProvider,
   createGoogleOAuthProvider,
   createMicrosoftOAuthProvider,
+  createNotionOAuthProvider,
   createSlackOAuthProvider
 } from "../src";
 
 describe("OAuthProviderRegistry", () => {
-  it("registers Microsoft, Google, and Slack as refreshable providers", () => {
+  it("registers Microsoft, Google, GitHub, Notion, and Slack providers", () => {
     const registry = new OAuthProviderRegistry([
       createMicrosoftOAuthProvider(createMicrosoftClient() as any),
       createGoogleOAuthProvider(createGoogleClient() as any),
+      createGitHubOAuthProvider(createGitHubClient() as any),
+      createNotionOAuthProvider(createNotionClient() as any),
       createSlackOAuthProvider(createSlackClient() as any)
     ]);
 
-    expect(registry.refreshableProviderKeys).toEqual(["microsoft", "google", "slack"]);
+    expect(registry.refreshableProviderKeys).toEqual([
+      "microsoft",
+      "google",
+      "notion",
+      "slack"
+    ]);
     expect(registry.getOrThrow("microsoft")).toMatchObject({
       key: "microsoft",
       displayName: "Microsoft",
@@ -61,6 +74,38 @@ describe("OAuthProviderRegistry", () => {
           path: "/api/chat.postMessage"
         })
       ]
+    });
+    expect(registry.getOrThrow("github")).toMatchObject({
+      key: "github",
+      displayName: "GitHub",
+      clientIdConfigKey: "GITHUB_CLIENT_ID",
+      clientSecretConfigKey: "GITHUB_CLIENT_SECRET",
+      capabilities: ["oauth", "proxy"],
+      refreshMode: "none",
+      proxyRules: expect.arrayContaining([
+        expect.objectContaining({
+          path: "/user"
+        }),
+        expect.objectContaining({
+          path: "/repos/*/issues"
+        })
+      ])
+    });
+    expect(registry.getOrThrow("notion")).toMatchObject({
+      key: "notion",
+      displayName: "Notion",
+      clientIdConfigKey: "NOTION_CLIENT_ID",
+      clientSecretConfigKey: "NOTION_CLIENT_SECRET",
+      capabilities: ["oauth", "refresh", "proxy"],
+      refreshMode: "rotating_refresh",
+      proxyRules: expect.arrayContaining([
+        expect.objectContaining({
+          path: "/v1/search"
+        }),
+        expect.objectContaining({
+          path: "/v1/pages/*"
+        })
+      ])
     });
   });
 
@@ -118,6 +163,26 @@ describe("OAuthProviderRegistry", () => {
       "retry"
     );
   });
+
+  it("classifies GitHub and Notion provider failures", () => {
+    expect(
+      classifyGitHubRefreshFailure(
+        new GitHubOAuthError("bad code", 400, "bad_verification_code")
+      )
+    ).toBe("reconnect_required");
+    expect(classifyGitHubRefreshFailure(new GitHubOAuthError("busy", 429))).toBe(
+      "retry"
+    );
+
+    expect(
+      classifyNotionRefreshFailure(
+        new NotionOAuthError("invalid grant", 400, "invalid_grant")
+      )
+    ).toBe("reconnect_required");
+    expect(classifyNotionRefreshFailure(new NotionOAuthError("busy", 429))).toBe(
+      "retry"
+    );
+  });
 });
 
 function createMicrosoftClient() {
@@ -142,6 +207,27 @@ function createGoogleClient() {
       tokenType: "Bearer",
       expiresAt: new Date("2026-06-18T12:00:00.000Z"),
       scope: "https://www.googleapis.com/auth/gmail.send"
+    })),
+    exchangeCode: vi.fn(),
+    getMe: vi.fn()
+  };
+}
+
+function createGitHubClient() {
+  return {
+    refresh: vi.fn(),
+    exchangeCode: vi.fn(),
+    getMe: vi.fn()
+  };
+}
+
+function createNotionClient() {
+  return {
+    refresh: vi.fn(async () => ({
+      accessToken: "access-token",
+      refreshToken: "refresh-token-2",
+      tokenType: "bearer",
+      expiresAt: new Date("2026-06-18T12:00:00.000Z")
     })),
     exchangeCode: vi.fn(),
     getMe: vi.fn()

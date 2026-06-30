@@ -1,6 +1,6 @@
 # OAuth Token Broker
 
-Open-source OAuth token vault and broker prototype for AI agents. The current implementation supports provider-based OAuth token storage, refresh, audit events, and a Postgres-backed worker queue. Built-in providers include Microsoft, Google, and Slack.
+Open-source OAuth token vault and broker prototype for AI agents. The current implementation supports provider-based OAuth token storage, refresh, audit events, and a Postgres-backed worker queue. Built-in providers include Microsoft, Google, GitHub, Notion, and Slack.
 
 ## Local Smoke Run
 
@@ -186,6 +186,10 @@ MICROSOFT_CLIENT_ID
 MICROSOFT_CLIENT_SECRET
 GOOGLE_CLIENT_ID
 GOOGLE_CLIENT_SECRET
+GITHUB_CLIENT_ID
+GITHUB_CLIENT_SECRET
+NOTION_CLIENT_ID
+NOTION_CLIENT_SECRET
 SLACK_CLIENT_ID
 SLACK_CLIENT_SECRET
 SLACK_TOKEN_ROTATION_MODE
