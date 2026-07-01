@@ -23,7 +23,7 @@ describe("BrokerService", () => {
     vi.unstubAllGlobals();
   });
 
-  it("issues access tokens only when tenant, provider, status, and required scopes match", async () => {
+  it("issues access tokens only when tenant, integration, status, and required scopes match", async () => {
     const { service, refresh } = createBrokerFixture();
 
     const result = await service.issueToken(auth, "connection-1", {
@@ -33,6 +33,7 @@ describe("BrokerService", () => {
     expect(result).toEqual({
       accessToken: "fresh-access-token",
       expiresAt: new Date("2026-06-17T12:00:00.000Z"),
+      integrationKey: "microsoft-outlook",
       providerKey: "microsoft",
       connectionId: "connection-1",
       grantedScopes: [MICROSOFT_SEND_MAIL_SCOPE]
@@ -99,6 +100,7 @@ describe("BrokerService", () => {
         eventType: "broker.proxy_request",
         metadata: expect.objectContaining({
           providerKey: "microsoft",
+          integrationKey: "microsoft-outlook",
           url: "https://graph.microsoft.com/v1.0/me/sendMail",
           responseStatus: 202
         })
@@ -127,10 +129,11 @@ describe("BrokerService", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("denies proxy calls for providers without proxy support", async () => {
+  it("denies proxy calls for integrations without proxy support", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     const { service, audit } = createBrokerFixture({
+      integrationKey: "unknown",
       providerKey: "unknown"
     });
 
@@ -144,7 +147,7 @@ describe("BrokerService", () => {
     expect(audit.write).toHaveBeenCalledWith(
       expect.objectContaining({
         eventType: "policy.denied",
-        metadata: { reason: "unsupported_provider_proxy" }
+        metadata: { reason: "unsupported_integration_proxy" }
       })
     );
   });
@@ -154,6 +157,7 @@ function createBrokerFixture(connectionOverrides: Record<string, unknown> = {}) 
   const connection = {
     id: "connection-1",
     tenantId: "tenant-1",
+    integrationKey: "microsoft-outlook",
     providerKey: "microsoft",
     status: "ACTIVE",
     grantedScopes: [MICROSOFT_SEND_MAIL_SCOPE],
@@ -178,9 +182,13 @@ function createBrokerFixture(connectionOverrides: Record<string, unknown> = {}) 
     write: vi.fn(async () => undefined)
   };
   const providers = {
-    get: vi.fn((providerKey: string) =>
-      providerKey === "microsoft"
-        ? { key: providerKey, proxyRules: microsoftProxyRules }
+    get: vi.fn((integrationKey: string) =>
+      integrationKey === "microsoft-outlook"
+        ? {
+            integrationKey,
+            providerKey: "microsoft",
+            proxyRules: microsoftProxyRules
+          }
         : undefined
     )
   };

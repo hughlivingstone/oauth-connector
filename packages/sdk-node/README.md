@@ -2,9 +2,10 @@
 
 Small Node client for the OAuth Vault tenant API-key model.
 
-Built-in provider keys are `microsoft`, `google`, and `slack`. Provider keys are
-still treated as strings so additional providers can be added without changing
-the tenant route shape.
+Built-in integration keys include `google-gmail`, `google-calendar`,
+`google-drive`, `microsoft-outlook`, `microsoft-calendar`,
+`microsoft-onedrive`, `github`, `slack`, `notion`, and `linear`. Provider keys remain
+response metadata for grouping integrations by provider family.
 
 ```ts
 import { OAuthVaultClient } from "@oauth-vault/sdk-node";
@@ -15,7 +16,7 @@ const vault = new OAuthVaultClient({
 });
 
 const { authorizationUrl } = await vault.authorizeConnection({
-  providerKey: "google",
+  integrationKey: "google-gmail",
   userId: "user-123",
   redirectAfter: "https://app.example.com/oauth/complete"
 });
@@ -24,7 +25,7 @@ const { authorizationUrl } = await vault.authorizeConnection({
 // signed OAuth completion webhook, then verified by fetching the connection.
 const { connections } = await vault.listConnections({
   userId: "user-123",
-  providerKey: "google"
+  integrationKey: "google-gmail"
 });
 
 const token = await vault.issueToken(connections[0].id, {
@@ -40,7 +41,7 @@ await vault.proxy(connections[0].id, {
 });
 
 await vault.authorizeConnection({
-  providerKey: "slack",
+  integrationKey: "slack",
   userId: "user-123"
 });
 

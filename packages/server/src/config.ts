@@ -48,6 +48,8 @@ const envSchema = z.object({
   GITHUB_CLIENT_SECRET: z.string().min(1).default("local-github-client-secret"),
   NOTION_CLIENT_ID: z.string().min(1).default("local-notion-client-id"),
   NOTION_CLIENT_SECRET: z.string().min(1).default("local-notion-client-secret"),
+  LINEAR_CLIENT_ID: z.string().min(1).default("local-linear-client-id"),
+  LINEAR_CLIENT_SECRET: z.string().min(1).default("local-linear-client-secret"),
   SLACK_CLIENT_ID: z.string().min(1).default("local-slack-client-id"),
   SLACK_CLIENT_SECRET: z.string().min(1).default("local-slack-client-secret"),
   SLACK_TOKEN_ROTATION_MODE: z.enum(["required", "disabled"]).default("required"),

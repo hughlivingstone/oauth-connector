@@ -359,6 +359,7 @@ export class OAuthWebhookService {
   async enqueueOAuthSuccess(input: {
     tenantId: string;
     userId: string;
+    integrationKey: string;
     providerKey: string;
     connectionId: string;
     grantedScopes: string[];
@@ -369,6 +370,7 @@ export class OAuthWebhookService {
       type: OAUTH_WEBHOOK_SUCCESS_EVENT,
       payload: {
         userId: input.userId,
+        integrationKey: input.integrationKey,
         providerKey: input.providerKey,
         connectionId: input.connectionId,
         grantedScopes: input.grantedScopes
@@ -382,6 +384,7 @@ export class OAuthWebhookService {
     input: {
       tenantId: string;
       userId: string;
+      integrationKey: string;
       providerKey: string;
       connectionId: string;
       grantedScopes: string[];
@@ -393,6 +396,7 @@ export class OAuthWebhookService {
       type: OAUTH_WEBHOOK_SUCCESS_EVENT,
       payload: {
         userId: input.userId,
+        integrationKey: input.integrationKey,
         providerKey: input.providerKey,
         connectionId: input.connectionId,
         grantedScopes: input.grantedScopes
@@ -404,6 +408,7 @@ export class OAuthWebhookService {
   async enqueueOAuthFailure(input: {
     tenantId: string;
     userId?: string;
+    integrationKey?: string;
     providerKey?: string;
     error: string;
     occurredAt?: Date;
@@ -413,6 +418,7 @@ export class OAuthWebhookService {
       type: OAUTH_WEBHOOK_FAILURE_EVENT,
       payload: {
         userId: input.userId,
+        integrationKey: input.integrationKey,
         providerKey: input.providerKey,
         error: input.error
       },
@@ -425,6 +431,7 @@ export class OAuthWebhookService {
     input: {
       tenantId: string;
       userId?: string;
+      integrationKey?: string;
       providerKey?: string;
       error: string;
       occurredAt?: Date;
@@ -435,6 +442,7 @@ export class OAuthWebhookService {
       type: OAUTH_WEBHOOK_FAILURE_EVENT,
       payload: {
         userId: input.userId,
+        integrationKey: input.integrationKey,
         providerKey: input.providerKey,
         error: input.error
       },

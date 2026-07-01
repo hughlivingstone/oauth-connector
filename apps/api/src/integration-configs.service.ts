@@ -1,84 +1,88 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import {
   AuditService,
-  OAuthProvider,
-  OAuthProviderRegistry,
+  OAuthIntegration,
+  OAuthIntegrationRegistry,
   PrismaService
 } from "@oauth-vault/server";
 import type { AdminAuditActor } from "./admin-auth.types";
 
 @Injectable()
-export class ProviderConfigsService {
+export class IntegrationConfigsService {
   constructor(
     @Inject(PrismaService)
     private readonly prisma: PrismaService,
     @Inject(AuditService)
     private readonly audit: AuditService,
-    @Inject(OAuthProviderRegistry)
-    private readonly providers: OAuthProviderRegistry
+    @Inject(OAuthIntegrationRegistry)
+    private readonly integrations: OAuthIntegrationRegistry
   ) {}
 
-  listProviders() {
+  listIntegrations() {
     return {
-      providers: this.providers.list().map(formatProviderMetadata)
+      integrations: this.integrations.list().map(formatIntegrationMetadata)
     };
   }
 
-  getProviderScopes(providerKey: string) {
-    return formatProviderScopes(this.providers.getOrThrow(providerKey));
+  getIntegrationScopes(integrationKey: string) {
+    return formatIntegrationScopes(this.integrations.getOrThrow(integrationKey));
   }
 
-  async getProviderConfig(input: { tenantId: string; providerKey: string }) {
+  async getIntegrationConfig(input: { tenantId: string; integrationKey: string }) {
     await this.requireTenant(input.tenantId);
-    const provider = this.providers.getOrThrow(input.providerKey);
-    return this.prisma.providerConfig.upsert({
+    const integration = this.integrations.getOrThrow(input.integrationKey);
+    return this.prisma.integrationConfig.upsert({
       where: {
-        tenantId_providerKey: {
+        tenantId_integrationKey: {
           tenantId: input.tenantId,
-          providerKey: provider.key
+          integrationKey: integration.integrationKey
         }
       },
       create: {
         tenantId: input.tenantId,
-        providerKey: provider.key,
-        scopes: [...provider.defaultScopes]
+        integrationKey: integration.integrationKey,
+        providerKey: integration.providerKey,
+        scopes: [...integration.defaultScopes]
       },
       update: {}
     });
   }
 
-  async updateProviderConfig(input: {
+  async updateIntegrationConfig(input: {
     tenantId: string;
-    providerKey: string;
+    integrationKey: string;
     scopes: string[];
     actor?: AdminAuditActor;
   }) {
     await this.requireTenant(input.tenantId);
-    const provider = this.providers.getOrThrow(input.providerKey);
+    const integration = this.integrations.getOrThrow(input.integrationKey);
     if (!Array.isArray(input.scopes)) {
       throw new BadRequestException("scopes must be an array");
     }
     let scopes: string[];
     try {
-      scopes = provider.validateConfigScopes(input.scopes);
+      scopes = integration.validateConfigScopes(input.scopes);
     } catch (error) {
       throw new BadRequestException(
-        error instanceof Error ? error.message : "Unsupported provider scope"
+        error instanceof Error ? error.message : "Unsupported integration scope"
       );
     }
 
-    const oldConfig = await this.getProviderConfig({
+    const oldConfig = await this.getIntegrationConfig({
       tenantId: input.tenantId,
-      providerKey: provider.key
+      integrationKey: integration.integrationKey
     });
-    const updated = await this.prisma.providerConfig.update({
+    const updated = await this.prisma.integrationConfig.update({
       where: {
-        tenantId_providerKey: {
+        tenantId_integrationKey: {
           tenantId: input.tenantId,
-          providerKey: provider.key
+          integrationKey: integration.integrationKey
         }
       },
-      data: { scopes }
+      data: {
+        providerKey: integration.providerKey,
+        scopes
+      }
     });
 
     const newlyRequestedScopes = scopes.filter((scope) => !oldConfig.scopes.includes(scope));
@@ -87,7 +91,7 @@ export class ProviderConfigsService {
       const result = await this.prisma.connection.updateMany({
         where: {
           tenantId: input.tenantId,
-          providerKey: provider.key,
+          integrationKey: integration.integrationKey,
           status: "ACTIVE",
           NOT: {
             grantedScopes: {
@@ -105,9 +109,10 @@ export class ProviderConfigsService {
     await this.audit.write({
       tenantId: input.tenantId,
       ...auditActor(input.actor),
-      eventType: "provider_config.updated",
+      eventType: "integration_config.updated",
       metadata: {
-        providerKey: provider.key,
+        integrationKey: integration.integrationKey,
+        providerKey: integration.providerKey,
         oldScopes: oldConfig.scopes,
         newScopes: scopes,
         markedConnections
@@ -120,7 +125,8 @@ export class ProviderConfigsService {
         ...auditActor(input.actor),
         eventType: "connection.scope_update_available",
         metadata: {
-          providerKey: provider.key,
+          integrationKey: integration.integrationKey,
+          providerKey: integration.providerKey,
           newlyRequestedScopes,
           markedConnections
         }
@@ -138,22 +144,24 @@ export class ProviderConfigsService {
   }
 }
 
-function formatProviderMetadata(provider: OAuthProvider) {
+function formatIntegrationMetadata(integration: OAuthIntegration) {
   return {
-    providerKey: provider.key,
-    displayName: provider.displayName,
-    baselineScopes: [...provider.baselineScopes],
-    defaultScopes: [...provider.defaultScopes],
-    supportedScopes: [...provider.supportedScopes],
-    capabilities: [...provider.capabilities],
-    refreshMode: provider.refreshMode
+    integrationKey: integration.integrationKey,
+    providerKey: integration.providerKey,
+    displayName: integration.displayName,
+    providerDisplayName: integration.providerDisplayName,
+    baselineScopes: [...integration.baselineScopes],
+    defaultScopes: [...integration.defaultScopes],
+    supportedScopes: [...integration.supportedScopes],
+    capabilities: [...integration.capabilities],
+    refreshMode: integration.refreshMode
   };
 }
 
-function formatProviderScopes(provider: OAuthProvider) {
+function formatIntegrationScopes(integration: OAuthIntegration) {
   return {
-    ...formatProviderMetadata(provider),
-    scopeMetadata: provider.scopeMetadata.map((scope) => ({ ...scope }))
+    ...formatIntegrationMetadata(integration),
+    scopeMetadata: integration.scopeMetadata.map((scope) => ({ ...scope }))
   };
 }
 

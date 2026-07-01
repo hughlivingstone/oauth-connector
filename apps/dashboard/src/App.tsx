@@ -8,7 +8,7 @@ import { AdminUsersPage } from "./pages/AdminUsersPage";
 import { ApiKeysPage } from "./pages/ApiKeysPage";
 import { ConnectionsPage } from "./pages/ConnectionsPage";
 import { LoginPage } from "./pages/LoginPage";
-import { ProvidersPage } from "./pages/ProvidersPage";
+import { IntegrationsPage } from "./pages/IntegrationsPage";
 import { TenantDetailPage } from "./pages/TenantDetailPage";
 import { TenantsPage } from "./pages/TenantsPage";
 import { WebhookPage } from "./pages/WebhookPage";
@@ -43,8 +43,8 @@ export function App() {
       case "/tenants":
         page = <TenantsPage />;
         break;
-      case "/providers":
-        page = <ProvidersPage />;
+      case "/integrations":
+        page = <IntegrationsPage />;
         break;
       case "/connections":
         page = <ConnectionsPage />;

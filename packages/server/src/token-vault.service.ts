@@ -31,6 +31,7 @@ export class TokenVaultService {
   async writeNewVersion(input: {
     tenantId: string;
     connectionId: string;
+    integrationKey: string;
     providerKey: string;
     payload: OAuthTokenPayload;
     expiresAt?: Date;
@@ -44,6 +45,7 @@ export class TokenVaultService {
       eventType: "token.encrypted",
       connectionId: input.connectionId,
       metadata: {
+        integrationKey: input.integrationKey,
         providerKey: input.providerKey,
         tokenVersion: tokenVersion.version,
         expiresAt: input.expiresAt?.toISOString()
@@ -57,6 +59,7 @@ export class TokenVaultService {
     input: {
       tenantId: string;
       connectionId: string;
+      integrationKey: string;
       providerKey: string;
       payload: OAuthTokenPayload;
       expiresAt?: Date;
@@ -70,6 +73,7 @@ export class TokenVaultService {
     const encrypted = encryptTokenPayload(input.payload, this.key, {
       tenantId: input.tenantId,
       connectionId: input.connectionId,
+      integrationKey: input.integrationKey,
       providerKey: input.providerKey,
       tokenVersion: nextVersion
     });
@@ -83,6 +87,7 @@ export class TokenVaultService {
       data: {
         tenantId: input.tenantId,
         connectionId: input.connectionId,
+        integrationKey: input.integrationKey,
         providerKey: input.providerKey,
         version: nextVersion,
         current: true,
@@ -99,12 +104,14 @@ export class TokenVaultService {
   async decryptCurrentToken(input: {
     tenantId: string;
     connectionId: string;
+    integrationKey: string;
     providerKey: string;
   }): Promise<{ payload: OAuthTokenPayload; tokenVersion: TokenVersion }> {
     const tokenVersion = await this.prisma.tokenVersion.findFirst({
       where: {
         tenantId: input.tenantId,
         connectionId: input.connectionId,
+        integrationKey: input.integrationKey,
         providerKey: input.providerKey,
         current: true
       }
@@ -120,6 +127,7 @@ export class TokenVaultService {
       eventType: "token.decrypted",
       connectionId: input.connectionId,
       metadata: {
+        integrationKey: input.integrationKey,
         providerKey: input.providerKey,
         tokenVersion: tokenVersion.version
       }
@@ -131,6 +139,7 @@ export class TokenVaultService {
     return decryptTokenPayload(toEncryptedTokenPayload(tokenVersion), this.key, {
       tenantId: tokenVersion.tenantId,
       connectionId: tokenVersion.connectionId,
+      integrationKey: tokenVersion.integrationKey,
       providerKey: tokenVersion.providerKey,
       tokenVersion: tokenVersion.version
     });

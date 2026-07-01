@@ -109,7 +109,7 @@ export function TenantsPage() {
       {tenants.length === 0 ? (
         <EmptyState
           title="No tenants"
-          message="Create a tenant to start configuring OAuth providers and broker keys."
+          message="Create a tenant to start configuring OAuth integrations and broker keys."
           action={
             permissions.canEditConfig ? (
               <Button onClick={() => setCreateOpen(true)}>

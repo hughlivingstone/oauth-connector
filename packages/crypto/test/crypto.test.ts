@@ -12,6 +12,7 @@ const key = normalizeAes256Key("test-key");
 const context = {
   tenantId: "tenant-1",
   connectionId: "connection-1",
+  integrationKey: "microsoft-outlook",
   providerKey: "microsoft",
   tokenVersion: 1
 };

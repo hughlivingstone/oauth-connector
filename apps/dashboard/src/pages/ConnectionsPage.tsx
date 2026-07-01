@@ -16,6 +16,7 @@ export function ConnectionsPage() {
   const { showToast } = useToast();
   const [connections, setConnections] = useState<AdminConnection[]>([]);
   const [tenantId, setTenantId] = useState("");
+  const [integrationKey, setIntegrationKey] = useState("");
   const [providerKey, setProviderKey] = useState("");
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
@@ -27,6 +28,7 @@ export function ConnectionsPage() {
     try {
       const result = await api.listAdminConnections({
         tenantId: tenantId || undefined,
+        integrationKey: integrationKey || undefined,
         providerKey: providerKey || undefined,
         status: status || undefined
       });
@@ -85,7 +87,15 @@ export function ConnectionsPage() {
             </select>
           </label>
           <label>
-            <span>Provider</span>
+            <span>Integration</span>
+            <input
+              value={integrationKey}
+              onChange={(event) => setIntegrationKey(event.target.value)}
+              placeholder="google-gmail"
+            />
+          </label>
+          <label>
+            <span>Provider family</span>
             <input
               value={providerKey}
               onChange={(event) => setProviderKey(event.target.value)}
@@ -127,9 +137,14 @@ export function ConnectionsPage() {
             )
           },
           {
-            key: "provider",
-            header: "Provider",
-            render: (connection) => connection.providerKey
+            key: "integration",
+            header: "Integration",
+            render: (connection) => (
+              <div className="cell-stack">
+                <span>{connection.integrationKey}</span>
+                <small>{connection.providerKey}</small>
+              </div>
+            )
           },
           {
             key: "scopes",

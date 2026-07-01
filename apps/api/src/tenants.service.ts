@@ -6,7 +6,7 @@ import {
 } from "@nestjs/common";
 import {
   AuditService,
-  OAuthProviderRegistry,
+  OAuthIntegrationRegistry,
   PrismaService
 } from "@oauth-vault/server";
 import type { AdminAuditActor } from "./admin-auth.types";
@@ -21,8 +21,8 @@ export class TenantsService {
     private readonly prisma: PrismaService,
     @Inject(AuditService)
     private readonly audit: AuditService,
-    @Inject(OAuthProviderRegistry)
-    private readonly providers: OAuthProviderRegistry
+    @Inject(OAuthIntegrationRegistry)
+    private readonly integrations: OAuthIntegrationRegistry
   ) {}
 
   async createTenant(input: {
@@ -31,7 +31,7 @@ export class TenantsService {
     actor?: AdminAuditActor;
   }) {
     const status = input.status ? normalizeTenantStatus(input.status) : "ACTIVE";
-    const providers = this.providers.list();
+    const integrations = this.integrations.list();
     const result = await this.prisma.$transaction(async (tx) => {
       const created = await tx.tenant.create({
         data: {
@@ -39,17 +39,18 @@ export class TenantsService {
           status
         }
       });
-      const providerConfigs = providers.map((provider) => ({
+      const integrationConfigs = integrations.map((integration) => ({
         tenantId: created.id,
-        providerKey: provider.key,
-        scopes: [...provider.defaultScopes]
+        integrationKey: integration.integrationKey,
+        providerKey: integration.providerKey,
+        scopes: [...integration.defaultScopes]
       }));
-      if (providerConfigs.length > 0) {
-        await tx.providerConfig.createMany({
-          data: providerConfigs
+      if (integrationConfigs.length > 0) {
+        await tx.integrationConfig.createMany({
+          data: integrationConfigs
         });
       }
-      return { tenant: created, providerConfigs };
+      return { tenant: created, integrationConfigs };
     });
 
     await this.audit.write({
@@ -57,7 +58,9 @@ export class TenantsService {
       ...auditActor(input.actor),
       eventType: "tenant.created",
       metadata: {
-        defaultProviders: result.providerConfigs.map((config) => config.providerKey)
+        defaultIntegrations: result.integrationConfigs.map(
+          (config) => config.integrationKey
+        )
       }
     });
 
@@ -65,7 +68,7 @@ export class TenantsService {
       id: result.tenant.id,
       name: result.tenant.name,
       status: result.tenant.status,
-      providerConfigs: result.providerConfigs,
+      integrationConfigs: result.integrationConfigs,
       createdAt: result.tenant.createdAt,
       updatedAt: result.tenant.updatedAt
     };
@@ -95,8 +98,8 @@ export class TenantsService {
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: input.tenantId },
       include: {
-        providerConfigs: {
-          orderBy: { providerKey: "asc" }
+        integrationConfigs: {
+          orderBy: { integrationKey: "asc" }
         },
         _count: {
           select: {
@@ -112,8 +115,9 @@ export class TenantsService {
 
     return {
       ...formatTenantSummary(tenant),
-      providerConfigs: tenant.providerConfigs.map((config) => ({
+      integrationConfigs: tenant.integrationConfigs.map((config) => ({
         tenantId: config.tenantId,
+        integrationKey: config.integrationKey,
         providerKey: config.providerKey,
         scopes: config.scopes
       }))
@@ -199,8 +203,8 @@ export class TenantsService {
 }
 
 const tenantDetailInclude = {
-  providerConfigs: {
-    orderBy: { providerKey: "asc" as const }
+  integrationConfigs: {
+    orderBy: { integrationKey: "asc" as const }
   },
   _count: {
     select: {
@@ -220,16 +224,18 @@ function formatTenantDetail(tenant: {
     apiKeys: number;
     connections: number;
   };
-  providerConfigs: Array<{
+  integrationConfigs: Array<{
     tenantId: string;
+    integrationKey: string;
     providerKey: string;
     scopes: string[];
   }>;
 }) {
   return {
     ...formatTenantSummary(tenant),
-    providerConfigs: tenant.providerConfigs.map((config) => ({
+    integrationConfigs: tenant.integrationConfigs.map((config) => ({
       tenantId: config.tenantId,
+      integrationKey: config.integrationKey,
       providerKey: config.providerKey,
       scopes: config.scopes
     }))

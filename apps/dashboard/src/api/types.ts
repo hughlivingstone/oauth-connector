@@ -45,19 +45,22 @@ export interface TenantSummary {
   updatedAt: string;
 }
 
-export interface ProviderConfig {
+export interface IntegrationConfig {
   tenantId: string;
+  integrationKey: string;
   providerKey: string;
   scopes: string[];
 }
 
 export interface TenantDetail extends TenantSummary {
-  providerConfigs: ProviderConfig[];
+  integrationConfigs: IntegrationConfig[];
 }
 
-export interface ProviderMetadata {
+export interface IntegrationMetadata {
+  integrationKey: string;
   providerKey: string;
   displayName: string;
+  providerDisplayName: string;
   baselineScopes: string[];
   defaultScopes: string[];
   supportedScopes: string[];
@@ -72,7 +75,7 @@ export interface ProviderScopeMetadata {
   group?: string;
 }
 
-export interface ProviderScopes extends ProviderMetadata {
+export interface IntegrationScopes extends IntegrationMetadata {
   scopeMetadata: ProviderScopeMetadata[];
 }
 
@@ -80,6 +83,7 @@ export interface Connection {
   id: string;
   tenantId: string;
   userId: string;
+  integrationKey: string;
   providerKey: string;
   providerAccountId: string | null;
   displayName: string | null;
@@ -183,6 +187,7 @@ export interface Permissions {
 export interface ListConnectionsFilters {
   [key: string]: string | undefined;
   userId?: string;
+  integrationKey?: string;
   providerKey?: string;
   tenantId?: string;
   status?: string;

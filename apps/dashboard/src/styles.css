@@ -423,7 +423,7 @@ select:focus {
   line-height: 1.5;
 }
 
-.providers-layout {
+.integrations-layout {
   display: grid;
   grid-template-columns: 320px minmax(0, 1fr);
   align-items: start;
@@ -986,7 +986,7 @@ select:focus {
   .stat-grid,
   .stat-grid.compact,
   .section-block.two-column,
-  .providers-layout {
+  .integrations-layout {
     grid-template-columns: 1fr;
   }
 

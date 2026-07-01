@@ -4,12 +4,13 @@ import { AuditService } from "./audit.service";
 import { validateEnv } from "./config";
 import { GITHUB_CLIENT, githubClientProvider } from "./github.provider";
 import { GOOGLE_CLIENT, googleClientProvider } from "./google.provider";
+import { LINEAR_CLIENT, linearClientProvider } from "./linear.provider";
 import { MICROSOFT_CLIENT, microsoftClientProvider } from "./microsoft.provider";
 import { NOTION_CLIENT, notionClientProvider } from "./notion.provider";
 import {
-  OAUTH_PROVIDERS,
-  OAuthProviderRegistry,
-  oauthProvidersProvider
+  OAUTH_INTEGRATIONS,
+  OAuthIntegrationRegistry,
+  oauthIntegrationsProvider
 } from "./oauth-provider.registry";
 import { OAuthWebhookService } from "./oauth-webhook.service";
 import { PrismaService } from "./prisma.service";
@@ -28,14 +29,15 @@ import { TokenVaultService } from "./token-vault.service";
     PrismaService,
     AuditService,
     TokenVaultService,
-    OAuthProviderRegistry,
+    OAuthIntegrationRegistry,
     TokenRefreshService,
     OAuthWebhookService,
-    oauthProvidersProvider,
+    oauthIntegrationsProvider,
     microsoftClientProvider,
     googleClientProvider,
     githubClientProvider,
     notionClientProvider,
+    linearClientProvider,
     slackClientProvider
   ],
   exports: [
@@ -43,14 +45,15 @@ import { TokenVaultService } from "./token-vault.service";
     PrismaService,
     AuditService,
     TokenVaultService,
-    OAuthProviderRegistry,
+    OAuthIntegrationRegistry,
     TokenRefreshService,
     OAuthWebhookService,
-    OAUTH_PROVIDERS,
+    OAUTH_INTEGRATIONS,
     MICROSOFT_CLIENT,
     GOOGLE_CLIENT,
     GITHUB_CLIENT,
     NOTION_CLIENT,
+    LINEAR_CLIENT,
     SLACK_CLIENT
   ]
 })

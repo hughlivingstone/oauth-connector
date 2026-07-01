@@ -52,7 +52,7 @@ model Tenant {
   updatedAt           DateTime              @updatedAt @map("updated_at")
   users               User[]
   apiKeys             ApiKey[]
-  providerConfigs     ProviderConfig[]
+  integrationConfigs  IntegrationConfig[]
   oauthStates         OAuthState[]
   connections         Connection[]
   tokenVersions       TokenVersion[]
@@ -96,24 +96,26 @@ model ApiKey {
   @@map("api_keys")
 }
 
-model ProviderConfig {
-  id          String   @id @default(uuid()) @db.Uuid
-  tenantId    String   @map("tenant_id") @db.Uuid
-  providerKey String   @map("provider_key")
-  scopes      String[] @default([])
-  createdAt   DateTime @default(now()) @map("created_at")
-  updatedAt   DateTime @updatedAt @map("updated_at")
-  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+model IntegrationConfig {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @map("tenant_id") @db.Uuid
+  integrationKey String   @map("integration_key")
+  providerKey    String   @map("provider_key")
+  scopes         String[] @default([])
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  tenant         Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
-  @@unique([tenantId, providerKey])
-  @@index([tenantId])
-  @@map("provider_configs")
+  @@unique([tenantId, integrationKey])
+  @@index([tenantId, providerKey])
+  @@map("integration_configs")
 }
 
 model OAuthState {
   id              String    @id @default(uuid()) @db.Uuid
   tenantId        String    @map("tenant_id") @db.Uuid
   userId          String    @map("user_id") @db.Uuid
+  integrationKey  String    @map("integration_key")
   providerKey     String    @map("provider_key")
   stateHash       String    @unique @map("state_hash")
   codeVerifier    String    @map("code_verifier")
@@ -125,6 +127,7 @@ model OAuthState {
   tenant          Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
+  @@index([tenantId, integrationKey])
   @@index([tenantId, providerKey])
   @@index([expiresAt])
   @@map("oauth_states")
@@ -134,6 +137,7 @@ model Connection {
   id                   String           @id @default(uuid()) @db.Uuid
   tenantId             String           @map("tenant_id") @db.Uuid
   userId               String           @map("user_id") @db.Uuid
+  integrationKey       String           @map("integration_key")
   providerKey          String           @map("provider_key")
   providerAccountId    String?          @map("provider_account_id")
   displayName          String?          @map("display_name")
@@ -151,7 +155,8 @@ model Connection {
   user                 User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   tokenVersions        TokenVersion[]
 
-  @@unique([tenantId, userId, providerKey])
+  @@unique([tenantId, userId, integrationKey])
+  @@index([tenantId, integrationKey])
   @@index([tenantId, providerKey])
   @@index([status])
   @@map("connections")
@@ -161,6 +166,7 @@ model TokenVersion {
   id           String     @id @default(uuid()) @db.Uuid
   tenantId     String     @map("tenant_id") @db.Uuid
   connectionId String     @map("connection_id") @db.Uuid
+  integrationKey String   @map("integration_key")
   providerKey  String     @map("provider_key")
   version      Int
   current      Boolean    @default(false)
@@ -175,6 +181,7 @@ model TokenVersion {
   connection   Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
 
   @@unique([connectionId, version])
+  @@index([tenantId, integrationKey])
   @@index([tenantId, providerKey])
   @@index([connectionId, current])
   @@map("token_versions")

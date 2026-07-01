@@ -3,9 +3,9 @@ import { ConfigService } from "@nestjs/config";
 import { TokenVersion } from "@prisma/client";
 import { AuditService } from "./audit.service";
 import {
-  OAuthProvider,
-  OAuthProviderRegistry,
-  ProviderRefreshFailureAction
+  OAuthIntegration,
+  OAuthIntegrationRegistry,
+  IntegrationRefreshFailureAction
 } from "./oauth-provider.registry";
 import { PrismaService } from "./prisma.service";
 import {
@@ -22,8 +22,6 @@ export interface EnsureFreshTokenOptions {
   forceRefresh?: boolean;
   actorType?: RefreshActorType;
 }
-
-export type EnsureFreshMicrosoftTokenOptions = EnsureFreshTokenOptions;
 
 export class MissingRefreshTokenError extends Error {
   constructor() {
@@ -43,8 +41,8 @@ export class TokenRefreshService {
     private readonly tokenVault: TokenVaultService,
     @Inject(AuditService)
     private readonly audit: AuditService,
-    @Inject(OAuthProviderRegistry)
-    private readonly providers: OAuthProviderRegistry
+    @Inject(OAuthIntegrationRegistry)
+    private readonly integrations: OAuthIntegrationRegistry
   ) {}
 
   async ensureFreshToken(
@@ -69,10 +67,10 @@ export class TokenRefreshService {
           if (!connection) {
             throw new NotFoundException("Connection not found");
           }
-          const provider = this.providers.get(connection.providerKey);
+          const integration = this.integrations.get(connection.integrationKey);
           if (
             !["ACTIVE", RETRYABLE_REFRESH_STATUS].includes(connection.status) ||
-            !provider
+            !integration
           ) {
             throw new ForbiddenException("Connection cannot be refreshed");
           }
@@ -99,18 +97,18 @@ export class TokenRefreshService {
             };
           }
 
-          if (!provider.capabilities.includes("refresh")) {
+          if (!integration.capabilities.includes("refresh")) {
             throw new ForbiddenException("Connection cannot be refreshed");
           }
           if (!payload.refreshToken) {
             throw new MissingRefreshTokenError();
           }
 
-          const token = await provider.refresh({
+          const token = await integration.refresh({
             refreshToken: payload.refreshToken,
             scopes: connection.grantedScopes
           });
-          const grantedScopes = provider.resolveGrantedScopes(
+          const grantedScopes = integration.resolveGrantedScopes(
             token.scope,
             connection.grantedScopes
           );
@@ -118,6 +116,7 @@ export class TokenRefreshService {
           const newTokenVersion = await this.tokenVault.writeNewVersionTx(tx, {
             tenantId: connection.tenantId,
             connectionId: connection.id,
+            integrationKey: connection.integrationKey,
             providerKey: connection.providerKey,
             expiresAt: token.expiresAt,
             payload: {
@@ -166,6 +165,7 @@ export class TokenRefreshService {
           connectionId,
           metadata: {
             providerKey: result.tokenVersion.providerKey,
+            integrationKey: result.tokenVersion.integrationKey,
             tokenVersion: result.tokenVersion.version,
             expiresAt: result.expiresAt?.toISOString()
           }
@@ -177,6 +177,7 @@ export class TokenRefreshService {
           connectionId,
           metadata: {
             providerKey: result.tokenVersion.providerKey,
+            integrationKey: result.tokenVersion.integrationKey,
             tokenVersion: result.tokenVersion.version
           }
         });
@@ -192,13 +193,6 @@ export class TokenRefreshService {
     }
   }
 
-  async ensureFreshMicrosoftToken(
-    connectionId: string,
-    options: EnsureFreshMicrosoftTokenOptions = {}
-  ) {
-    return this.ensureFreshToken(connectionId, options);
-  }
-
   private async auditTokenDecrypted(
     tokenVersion: TokenVersion,
     connectionId: string,
@@ -211,6 +205,7 @@ export class TokenRefreshService {
       connectionId,
       metadata: {
         providerKey: tokenVersion.providerKey,
+        integrationKey: tokenVersion.integrationKey,
         tokenVersion: tokenVersion.version
       }
     });
@@ -231,8 +226,8 @@ export class TokenRefreshService {
       return;
     }
 
-    const provider = this.providers.get(connection.providerKey);
-    const failure = classifyRefreshFailure(error, provider);
+    const integration = this.integrations.get(connection.integrationKey);
+    const failure = classifyRefreshFailure(error, integration);
     if (failure === "reconnect_required") {
       await this.prisma.connection.update({
         where: { id: connectionId },
@@ -249,6 +244,7 @@ export class TokenRefreshService {
         connectionId,
         metadata: {
           providerKey: connection.providerKey,
+          integrationKey: connection.integrationKey,
           error: error instanceof Error ? error.name : "unknown_error",
           action: "reconnect_required"
         }
@@ -258,7 +254,10 @@ export class TokenRefreshService {
         actorType,
         eventType: "connection.reconnect_required",
         connectionId,
-        metadata: { providerKey: connection.providerKey }
+        metadata: {
+          providerKey: connection.providerKey,
+          integrationKey: connection.integrationKey
+        }
       });
       return;
     }
@@ -285,6 +284,7 @@ export class TokenRefreshService {
       connectionId,
       metadata: {
         providerKey: connection.providerKey,
+        integrationKey: connection.integrationKey,
         error: error instanceof Error ? error.name : "unknown_error",
         action: "retry",
         refreshFailureCount,
@@ -294,17 +294,17 @@ export class TokenRefreshService {
   }
 }
 
-export type RefreshFailureAction = ProviderRefreshFailureAction;
+export type RefreshFailureAction = IntegrationRefreshFailureAction;
 
 export function classifyRefreshFailure(
   error: unknown,
-  provider?: Pick<OAuthProvider, "classifyRefreshFailure">
+  integration?: Pick<OAuthIntegration, "classifyRefreshFailure">
 ): RefreshFailureAction {
   if (error instanceof MissingRefreshTokenError) {
     return "reconnect_required";
   }
 
-  const providerAction = provider?.classifyRefreshFailure(error);
+  const providerAction = integration?.classifyRefreshFailure(error);
   if (providerAction) {
     return providerAction;
   }

@@ -2,7 +2,7 @@ import { Inject, Injectable, OnModuleDestroy } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
   OAuthWebhookService,
-  OAuthProviderRegistry,
+  OAuthIntegrationRegistry,
   PrismaService,
   RETRYABLE_REFRESH_STATUS,
   TokenRefreshService
@@ -71,8 +71,8 @@ export class RefreshWorkerService implements OnModuleDestroy {
     private readonly refresh: TokenRefreshService,
     @Inject(OAuthWebhookService)
     private readonly webhooks: OAuthWebhookService,
-    @Inject(OAuthProviderRegistry)
-    private readonly providers: OAuthProviderRegistry,
+    @Inject(OAuthIntegrationRegistry)
+    private readonly integrations: OAuthIntegrationRegistry,
     @Inject(PG_BOSS_FACTORY)
     private readonly bossFactory: PgBossFactory
   ) {}
@@ -186,8 +186,8 @@ export class RefreshWorkerService implements OnModuleDestroy {
   async findDueConnectionIds(now = new Date()): Promise<string[]> {
     const connections = await this.prisma.connection.findMany({
       where: {
-        providerKey: {
-          in: this.providers.refreshableProviderKeys
+        integrationKey: {
+          in: this.integrations.refreshableIntegrationKeys
         },
         status: {
           in: ["ACTIVE", RETRYABLE_REFRESH_STATUS]
@@ -212,6 +212,7 @@ export class RefreshWorkerService implements OnModuleDestroy {
       where: { id: data.connectionId },
       select: {
         id: true,
+        integrationKey: true,
         providerKey: true,
         status: true,
         refreshAfter: true
@@ -220,9 +221,9 @@ export class RefreshWorkerService implements OnModuleDestroy {
     if (!connection) {
       return;
     }
-    const provider = this.providers.get(connection.providerKey);
+    const integration = this.integrations.get(connection.integrationKey);
     if (
-      !provider ||
+      !integration ||
       !["ACTIVE", RETRYABLE_REFRESH_STATUS].includes(connection.status)
     ) {
       return;

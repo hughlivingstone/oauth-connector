@@ -41,38 +41,38 @@ import {
   ListAdminConnectionsResponseDto,
   ListApiKeysResponseDto,
   ListConnectionsResponseDto,
-  ListProvidersResponseDto,
+  ListIntegrationsResponseDto,
   ListTenantsResponseDto,
   ListWebhookDeliveriesResponseDto,
   OAuthWebhookConfigResponseDto,
-  ProviderConfigResponseDto,
-  ProviderScopesResponseDto,
+  IntegrationConfigResponseDto,
+  IntegrationScopesResponseDto,
   TestOAuthWebhookRequestDto,
   TenantDetailResponseDto,
   TenantResponseDto,
   UpdateTenantRequestDto,
   UpdateTenantStatusRequestDto,
   UpdateOAuthWebhookConfigRequestDto,
-  UpdateProviderConfigRequestDto,
+  UpdateIntegrationConfigRequestDto,
   WEBHOOK_DELIVERY_STATUSES,
   WebhookDeliveryActionResponseDto
 } from "./api-docs.dto";
 import { ConnectionsService } from "./connections.service";
+import { IntegrationConfigsService } from "./integration-configs.service";
 import { ADMIN_API_KEY_SECURITY, ADMIN_SESSION_COOKIE_SECURITY } from "./openapi";
-import { ProviderConfigsService } from "./provider-configs.service";
 import { TenantsService } from "./tenants.service";
 
 @Controller()
 @UseGuards(AdminGuard)
 @RequireAdminRole("VIEWER")
-@ApiTags("Provider Config")
+@ApiTags("Integration Config")
 @ApiSecurity(ADMIN_SESSION_COOKIE_SECURITY)
 @ApiSecurity(ADMIN_API_KEY_SECURITY)
 @ApiUnauthorizedResponse({ description: "Admin session cookie or API key required." })
 export class AdminController {
   constructor(
-    @Inject(ProviderConfigsService)
-    private readonly providerConfigs: ProviderConfigsService,
+    @Inject(IntegrationConfigsService)
+    private readonly integrationConfigs: IntegrationConfigsService,
     @Inject(TenantsService)
     private readonly tenants: TenantsService,
     @Inject(ApiKeysService)
@@ -114,16 +114,23 @@ export class AdminController {
   @Get("/v1/admin/connections")
   @ApiOperation({ summary: "List connections across tenants for the admin dashboard" })
   @ApiQuery({ name: "tenantId", required: false, format: "uuid" })
+  @ApiQuery({ name: "integrationKey", required: false, example: "google-gmail" })
   @ApiQuery({ name: "providerKey", required: false, example: "google" })
   @ApiQuery({ name: "status", required: false, enum: CONNECTION_STATUSES })
   @ApiOkResponse({ type: ListAdminConnectionsResponseDto })
   @ApiBadRequestResponse({ description: "Connection status is invalid." })
   async listAdminConnections(
     @Query("tenantId") tenantId?: string,
+    @Query("integrationKey") integrationKey?: string,
     @Query("providerKey") providerKey?: string,
     @Query("status") status?: string
   ) {
-    return this.connections.listAdminConnections({ tenantId, providerKey, status });
+    return this.connections.listAdminConnections({
+      tenantId,
+      integrationKey,
+      providerKey,
+      status
+    });
   }
 
   @Get("/v1/admin/api-keys")
@@ -219,16 +226,23 @@ export class AdminController {
   @ApiOperation({ summary: "List tenant connections for the admin dashboard" })
   @ApiParam({ name: "tenantId", format: "uuid" })
   @ApiQuery({ name: "userId", required: false })
+  @ApiQuery({ name: "integrationKey", required: false, example: "google-gmail" })
   @ApiQuery({ name: "providerKey", required: false, example: "google" })
   @ApiOkResponse({ type: ListConnectionsResponseDto })
   @ApiNotFoundResponse({ description: "Tenant not found." })
   async listConnections(
     @Param("tenantId") tenantId: string,
     @Query("userId") userId?: string,
+    @Query("integrationKey") integrationKey?: string,
     @Query("providerKey") providerKey?: string
   ) {
     await this.tenants.requireTenant(tenantId);
-    return this.connections.listConnections({ tenantId, userId, providerKey });
+    return this.connections.listConnections({
+      tenantId,
+      userId,
+      integrationKey,
+      providerKey
+    });
   }
 
   @Delete("/v1/admin/tenants/:tenantId/connections/:connectionId")
@@ -250,67 +264,72 @@ export class AdminController {
     });
   }
 
-  @Get("/v1/admin/providers")
-  @ApiOperation({ summary: "List supported providers" })
-  @ApiOkResponse({ type: ListProvidersResponseDto })
-  listProviders() {
-    return this.providerConfigs.listProviders();
+  @Get("/v1/admin/integrations")
+  @ApiOperation({ summary: "List supported integrations" })
+  @ApiOkResponse({ type: ListIntegrationsResponseDto })
+  listIntegrations() {
+    return this.integrationConfigs.listIntegrations();
   }
 
-  @Get("/v1/admin/providers/:providerKey/scopes")
-  @ApiOperation({ summary: "List supported provider scopes" })
-  @ApiParam({ name: "providerKey", example: "google" })
-  @ApiOkResponse({ type: ProviderScopesResponseDto })
-  getProviderScopes(@Param("providerKey") providerKey: string) {
-    return this.providerConfigs.getProviderScopes(providerKey);
+  @Get("/v1/admin/integrations/:integrationKey/scopes")
+  @ApiOperation({ summary: "List supported integration scopes" })
+  @ApiParam({ name: "integrationKey", example: "google-gmail" })
+  @ApiOkResponse({ type: IntegrationScopesResponseDto })
+  getIntegrationScopes(@Param("integrationKey") integrationKey: string) {
+    return this.integrationConfigs.getIntegrationScopes(integrationKey);
   }
 
-  @Get("/v1/admin/tenants/:tenantId/provider-configs/:providerKey")
-  @ApiOperation({ summary: "Get a tenant provider config" })
+  @Get("/v1/admin/tenants/:tenantId/integration-configs/:integrationKey")
+  @ApiOperation({ summary: "Get a tenant integration config" })
   @ApiParam({ name: "tenantId", format: "uuid" })
-  @ApiParam({ name: "providerKey", example: "google" })
-  @ApiOkResponse({ type: ProviderConfigResponseDto })
-  @ApiBadRequestResponse({ description: "tenantId or providerKey is invalid." })
+  @ApiParam({ name: "integrationKey", example: "google-gmail" })
+  @ApiOkResponse({ type: IntegrationConfigResponseDto })
+  @ApiBadRequestResponse({ description: "tenantId or integrationKey is invalid." })
   @ApiNotFoundResponse({ description: "Tenant not found." })
-  async getProviderConfig(
+  async getIntegrationConfig(
     @Param("tenantId") tenantId: string,
-    @Param("providerKey") providerKey: string
+    @Param("integrationKey") integrationKey: string
   ) {
-    const config = await this.providerConfigs.getProviderConfig({ tenantId, providerKey });
+    const config = await this.integrationConfigs.getIntegrationConfig({
+      tenantId,
+      integrationKey
+    });
     return {
       tenantId: config.tenantId,
+      integrationKey: config.integrationKey,
       providerKey: config.providerKey,
       scopes: config.scopes
     };
   }
 
-  @Put("/v1/admin/tenants/:tenantId/provider-configs/:providerKey")
+  @Put("/v1/admin/tenants/:tenantId/integration-configs/:integrationKey")
   @RequireAdminRole("EDITOR")
   @ApiOperation({
-    summary: "Update a tenant provider config",
+    summary: "Update a tenant integration config",
     description:
-      "Scopes are validated against the provider scope list. Newly requested scopes mark existing active connections for reconnect when needed."
+      "Scopes are validated against the integration scope list. Newly requested scopes mark existing active connections for reconnect when needed."
   })
   @ApiParam({ name: "tenantId", format: "uuid" })
-  @ApiParam({ name: "providerKey", example: "slack" })
-  @ApiBody({ type: UpdateProviderConfigRequestDto })
-  @ApiOkResponse({ type: ProviderConfigResponseDto })
-  @ApiBadRequestResponse({ description: "tenantId, providerKey, or scopes are invalid." })
+  @ApiParam({ name: "integrationKey", example: "slack" })
+  @ApiBody({ type: UpdateIntegrationConfigRequestDto })
+  @ApiOkResponse({ type: IntegrationConfigResponseDto })
+  @ApiBadRequestResponse({ description: "tenantId, integrationKey, or scopes are invalid." })
   @ApiNotFoundResponse({ description: "Tenant not found." })
-  async updateProviderConfig(
+  async updateIntegrationConfig(
     @Req() request: AdminAuthenticatedRequest,
     @Param("tenantId") tenantId: string,
-    @Param("providerKey") providerKey: string,
-    @Body() body: UpdateProviderConfigRequestDto
+    @Param("integrationKey") integrationKey: string,
+    @Body() body: UpdateIntegrationConfigRequestDto
   ) {
-    const config = await this.providerConfigs.updateProviderConfig({
+    const config = await this.integrationConfigs.updateIntegrationConfig({
       tenantId,
-      providerKey,
+      integrationKey,
       scopes: body.scopes,
       actor: adminAuditActor(request.adminAuth)
     });
     return {
       tenantId: config.tenantId,
+      integrationKey: config.integrationKey,
       providerKey: config.providerKey,
       scopes: config.scopes
     };

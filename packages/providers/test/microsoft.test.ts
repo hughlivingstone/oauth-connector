@@ -20,7 +20,7 @@ describe("Microsoft Outlook mail scope catalog", () => {
 
   it("rejects unknown scopes", () => {
     expect(() =>
-      validateMicrosoftScopes(["https://graph.microsoft.com/Files.Read"])
+      validateMicrosoftScopes(["https://graph.microsoft.com/Contacts.Read"])
     ).toThrow(UnknownProviderScopeError);
   });
 

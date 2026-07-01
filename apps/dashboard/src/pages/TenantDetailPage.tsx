@@ -137,9 +137,9 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
         <StatCard label="Connections" value={data.connections.length} detail={`${activeConnections} active`} />
         <StatCard label="API keys" value={data.apiKeys.length} detail={`${activeKeys} active`} />
         <StatCard
-          label="Provider configs"
-          value={data.tenant.providerConfigs.length}
-          detail="Configured providers"
+          label="Integration configs"
+          value={data.tenant.integrationConfigs.length}
+          detail="Configured app integrations"
         />
       </div>
 
@@ -148,20 +148,25 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
           <div>
             <h3>
               <PlugZap size={16} aria-hidden="true" />
-              Provider configuration
+              Integration configuration
             </h3>
             <p>Scopes requested by tenant OAuth apps.</p>
           </div>
-          <Link to="/providers" className="button secondary">
-            Open Providers
+          <Link to="/integrations" className="button secondary">
+            Open Integrations
           </Link>
         </div>
         <Table
-          rows={data.tenant.providerConfigs}
-          getRowKey={(config) => config.providerKey}
-          emptyTitle="No provider configs"
-          emptyMessage="This tenant does not have provider config rows yet."
+          rows={data.tenant.integrationConfigs}
+          getRowKey={(config) => config.integrationKey}
+          emptyTitle="No integration configs"
+          emptyMessage="This tenant does not have integration config rows yet."
           columns={[
+            {
+              key: "integration",
+              header: "Integration",
+              render: (config) => config.integrationKey
+            },
             {
               key: "provider",
               header: "Provider",
@@ -201,9 +206,9 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
             emptyMessage="No OAuth accounts have been connected for this tenant."
             columns={[
               {
-                key: "provider",
-                header: "Provider",
-                render: (connection) => connection.providerKey
+                key: "integration",
+                header: "Integration",
+                render: (connection) => connection.integrationKey
               },
               {
                 key: "user",

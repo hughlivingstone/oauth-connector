@@ -30,7 +30,7 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { to: "/tenants", label: "Tenants", icon: DatabaseZap },
-  { to: "/providers", label: "Providers", icon: PlugZap },
+  { to: "/integrations", label: "Integrations", icon: PlugZap },
   { to: "/connections", label: "Connections", icon: Cable },
   { to: "/api-keys", label: "API Keys", icon: KeyRound },
   { to: "/webhook", label: "Webhook", icon: Webhook },

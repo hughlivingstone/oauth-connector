@@ -229,12 +229,18 @@ export class ProviderScopeMetadataResponseDto {
   group?: string;
 }
 
-export class ProviderMetadataResponseDto {
+export class IntegrationMetadataResponseDto {
+  @ApiProperty({ type: String, example: "google-gmail" })
+  integrationKey!: string;
+
   @ApiProperty({ type: String, example: "google" })
   providerKey!: string;
 
-  @ApiProperty({ type: String, example: "Google" })
+  @ApiProperty({ type: String, example: "Gmail" })
   displayName!: string;
+
+  @ApiProperty({ type: String, example: "Google" })
+  providerDisplayName!: string;
 
   @ApiProperty({
     type: [String],
@@ -268,19 +274,22 @@ export class ProviderMetadataResponseDto {
   refreshMode!: string;
 }
 
-export class ListProvidersResponseDto {
-  @ApiProperty({ type: [ProviderMetadataResponseDto] })
-  providers!: ProviderMetadataResponseDto[];
+export class ListIntegrationsResponseDto {
+  @ApiProperty({ type: [IntegrationMetadataResponseDto] })
+  integrations!: IntegrationMetadataResponseDto[];
 }
 
-export class ProviderScopesResponseDto extends ProviderMetadataResponseDto {
+export class IntegrationScopesResponseDto extends IntegrationMetadataResponseDto {
   @ApiProperty({ type: [ProviderScopeMetadataResponseDto] })
   scopeMetadata!: ProviderScopeMetadataResponseDto[];
 }
 
-export class ProviderConfigResponseDto {
+export class IntegrationConfigResponseDto {
   @ApiProperty({ type: String, format: "uuid" })
   tenantId!: string;
+
+  @ApiProperty({ type: String, example: "google-gmail" })
+  integrationKey!: string;
 
   @ApiProperty({ type: String, example: "google" })
   providerKey!: string;
@@ -292,7 +301,7 @@ export class ProviderConfigResponseDto {
   scopes!: string[];
 }
 
-export class UpdateProviderConfigRequestDto {
+export class UpdateIntegrationConfigRequestDto {
   @ApiProperty({
     type: [String],
     example: ["https://www.googleapis.com/auth/gmail.send"]
@@ -349,8 +358,8 @@ export class TenantResponseDto {
   @ApiProperty({ enum: TENANT_STATUSES, example: "ACTIVE" })
   status!: string;
 
-  @ApiProperty({ type: [ProviderConfigResponseDto] })
-  providerConfigs!: ProviderConfigResponseDto[];
+  @ApiProperty({ type: [IntegrationConfigResponseDto] })
+  integrationConfigs!: IntegrationConfigResponseDto[];
 
   @ApiProperty({ type: String, format: "date-time" })
   createdAt!: string;
@@ -388,8 +397,8 @@ export class ListTenantsResponseDto {
 }
 
 export class TenantDetailResponseDto extends TenantSummaryResponseDto {
-  @ApiProperty({ type: () => [ProviderConfigResponseDto] })
-  providerConfigs!: ProviderConfigResponseDto[];
+  @ApiProperty({ type: () => [IntegrationConfigResponseDto] })
+  integrationConfigs!: IntegrationConfigResponseDto[];
 }
 
 export class CreateApiKeyRequestDto {
@@ -465,8 +474,8 @@ export class ListAdminApiKeysResponseDto {
 }
 
 export class AuthorizeConnectionRequestDto {
-  @ApiProperty({ type: String, example: "google" })
-  providerKey!: string;
+  @ApiProperty({ type: String, example: "google-gmail" })
+  integrationKey!: string;
 
   @ApiProperty({
     type: String,
@@ -501,6 +510,9 @@ export class ReconnectConnectionResponseDto {
   @ApiProperty({ type: String, format: "uuid" })
   connectionId!: string;
 
+  @ApiProperty({ type: String, example: "google-gmail" })
+  integrationKey!: string;
+
   @ApiProperty({ type: String, example: "google" })
   providerKey!: string;
 
@@ -528,6 +540,9 @@ export class ConnectionResponseDto {
 
   @ApiProperty({ type: String, example: "user-123" })
   userId!: string;
+
+  @ApiProperty({ type: String, example: "google-gmail" })
+  integrationKey!: string;
 
   @ApiProperty({ type: String, example: "google" })
   providerKey!: string;
@@ -678,6 +693,9 @@ export class IssueTokenResponseDto {
 
   @ApiProperty({ type: String, example: "google" })
   providerKey!: string;
+
+  @ApiProperty({ type: String, example: "google-gmail" })
+  integrationKey!: string;
 
   @ApiProperty({ type: String, format: "uuid" })
   connectionId!: string;

@@ -7,7 +7,7 @@ import {
 } from "../src/refresh-worker.service";
 
 describe("RefreshWorkerService", () => {
-  it("enqueues due active and retryable refreshable-provider connections and respects batch size", async () => {
+  it("enqueues due active and retryable refreshable-integration connections and respects batch size", async () => {
     const now = new Date("2026-06-22T10:00:00.000Z");
     const { service, boss, prisma } = createWorkerFixture({
       connections: [
@@ -15,7 +15,7 @@ describe("RefreshWorkerService", () => {
         dueConnection("retryable-1", RETRYABLE_REFRESH_STATUS, now),
         dueConnection("revoked-1", "REVOKED", now),
         dueConnection("future-1", "ACTIVE", new Date("2026-06-22T10:01:00.000Z")),
-        dueConnection("github-1", "ACTIVE", now, "github")
+        dueConnection("github-1", "ACTIVE", now, "github", "github")
       ],
       config: {
         WORKER_REFRESH_BATCH_SIZE: 2
@@ -28,7 +28,7 @@ describe("RefreshWorkerService", () => {
     expect(prisma.connection.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
-          providerKey: { in: ["microsoft", "google", "slack"] },
+          integrationKey: { in: ["microsoft-outlook", "google-gmail", "slack", "linear"] },
           status: { in: ["ACTIVE", RETRYABLE_REFRESH_STATUS] },
           refreshAfter: { lte: now }
         }),
@@ -101,6 +101,7 @@ describe("RefreshWorkerService", () => {
 function createWorkerFixture(input: {
   connections?: Array<{
     id: string;
+    integrationKey: string;
     providerKey: string;
     status: string;
     refreshAfter: Date | null;
@@ -138,7 +139,7 @@ function createWorkerFixture(input: {
         connections
           .filter(
             (connection) =>
-              where.providerKey.in.includes(connection.providerKey) &&
+              where.integrationKey.in.includes(connection.integrationKey) &&
               where.status.in.includes(connection.status) &&
               connection.refreshAfter &&
               connection.refreshAfter <= where.refreshAfter.lte
@@ -158,11 +159,11 @@ function createWorkerFixture(input: {
     findDueDeliveryIds: vi.fn(async () => input.webhookDeliveryIds ?? []),
     deliver: vi.fn(async () => undefined)
   };
-  const providers = {
-    refreshableProviderKeys: ["microsoft", "google", "slack"],
-    get: vi.fn((providerKey: string) =>
-      ["microsoft", "google", "slack"].includes(providerKey)
-        ? { key: providerKey }
+  const integrations = {
+    refreshableIntegrationKeys: ["microsoft-outlook", "google-gmail", "slack", "linear"],
+    get: vi.fn((integrationKey: string) =>
+      ["microsoft-outlook", "google-gmail", "slack", "linear"].includes(integrationKey)
+        ? { integrationKey }
         : undefined
     )
   };
@@ -181,20 +182,22 @@ function createWorkerFixture(input: {
     prisma as any,
     refresh as any,
     webhooks as any,
-    providers as any,
+    integrations as any,
     () => boss as any
   );
-  return { service, boss, prisma, refresh, webhooks, providers };
+  return { service, boss, prisma, refresh, webhooks, integrations };
 }
 
 function dueConnection(
   id: string,
   status: string,
   refreshAfter: Date | null,
-  providerKey = "microsoft"
+  providerKey = "microsoft",
+  integrationKey = "microsoft-outlook"
 ) {
   return {
     id,
+    integrationKey,
     providerKey,
     status,
     refreshAfter

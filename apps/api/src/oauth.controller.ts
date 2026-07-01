@@ -45,9 +45,9 @@ export class OAuthController {
   @UseGuards(TenantAuthGuard)
   @ApiBearerAuth(TENANT_API_KEY_SECURITY)
   @ApiOperation({
-    summary: "Start provider authorization",
+    summary: "Start integration authorization",
     description:
-      "Creates an OAuth state for a deployment-owned user id and returns the provider authorization URL."
+      "Creates an OAuth state for a deployment-owned user id and returns the integration authorization URL."
   })
   @ApiBody({ type: AuthorizeConnectionRequestDto })
   @ApiCreatedResponse({ type: AuthorizationUrlResponseDto })
@@ -60,7 +60,7 @@ export class OAuthController {
   ) {
     return this.oauth.startAuthorization({
       tenantId: request.tenantAuth.tenantId,
-      providerKey: body.providerKey,
+      integrationKey: body.integrationKey,
       userId: body.userId,
       redirectAfter: body.redirectAfter
     });
@@ -70,9 +70,9 @@ export class OAuthController {
   @UseGuards(TenantAuthGuard)
   @ApiBearerAuth(TENANT_API_KEY_SECURITY)
   @ApiOperation({
-    summary: "Start provider reconnect",
+    summary: "Start integration reconnect",
     description:
-      "Returns a new provider authorization URL for a connection that requires reconnect or has newly requested scopes."
+      "Returns a new provider authorization URL for an integration connection that requires reconnect or has newly requested scopes."
   })
   @ApiParam({ name: "connectionId", format: "uuid" })
   @ApiBody({ type: ReconnectConnectionRequestDto })

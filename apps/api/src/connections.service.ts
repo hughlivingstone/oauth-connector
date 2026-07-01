@@ -28,11 +28,13 @@ export class ConnectionsService {
   async listConnections(input: {
     tenantId: string;
     userId?: string;
+    integrationKey?: string;
     providerKey?: string;
   }) {
     const connections = await this.prisma.connection.findMany({
       where: {
         tenantId: input.tenantId,
+        integrationKey: input.integrationKey,
         providerKey: input.providerKey,
         user: input.userId
           ? {
@@ -53,6 +55,7 @@ export class ConnectionsService {
         id: connection.id,
         tenantId: connection.tenantId,
         userId: connection.user.externalId,
+        integrationKey: connection.integrationKey,
         providerKey: connection.providerKey,
         providerAccountId: connection.providerAccountId,
         displayName: connection.displayName,
@@ -70,6 +73,7 @@ export class ConnectionsService {
 
   async listAdminConnections(input: {
     tenantId?: string;
+    integrationKey?: string;
     providerKey?: string;
     status?: string;
   }) {
@@ -77,6 +81,7 @@ export class ConnectionsService {
     const connections = await this.prisma.connection.findMany({
       where: {
         tenantId: input.tenantId,
+        integrationKey: input.integrationKey,
         providerKey: input.providerKey,
         status
       },
@@ -145,6 +150,7 @@ export class ConnectionsService {
       apiKeyId: input.apiKeyId,
       metadata: {
         providerKey: connection.providerKey,
+        integrationKey: connection.integrationKey,
         userId: connection.user.externalId
       }
     });
@@ -158,6 +164,7 @@ function formatConnection(connection: {
   tenantId: string;
   user: { externalId: string };
   providerKey: string;
+  integrationKey: string;
   providerAccountId: string | null;
   displayName: string | null;
   grantedScopes: string[];
@@ -173,6 +180,7 @@ function formatConnection(connection: {
     id: connection.id,
     tenantId: connection.tenantId,
     userId: connection.user.externalId,
+    integrationKey: connection.integrationKey,
     providerKey: connection.providerKey,
     providerAccountId: connection.providerAccountId,
     displayName: connection.displayName,

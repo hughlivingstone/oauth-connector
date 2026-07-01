@@ -14,6 +14,8 @@ export const GOOGLE_AUTHORIZATION_URL =
 export const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 export const GOOGLE_USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo";
 export const GOOGLE_GMAIL_ORIGIN = "https://gmail.googleapis.com";
+export const GOOGLE_API_ORIGIN = "https://www.googleapis.com";
+export const GOOGLE_UPLOAD_ORIGIN = "https://www.googleapis.com";
 
 export const BASELINE_GOOGLE_SCOPES = ["openid", "email", "profile"] as const;
 
@@ -29,6 +31,16 @@ export const GOOGLE_WORKSPACE_SCOPES = [
 
 export const GOOGLE_GMAIL_SEND_SCOPE =
   "https://www.googleapis.com/auth/gmail.send";
+export const GOOGLE_GMAIL_MODIFY_SCOPE =
+  "https://www.googleapis.com/auth/gmail.modify";
+export const GOOGLE_GMAIL_READONLY_SCOPE =
+  "https://www.googleapis.com/auth/gmail.readonly";
+export const GOOGLE_DRIVE_FILE_SCOPE =
+  "https://www.googleapis.com/auth/drive.file";
+export const GOOGLE_CALENDAR_EVENTS_SCOPE =
+  "https://www.googleapis.com/auth/calendar.events";
+export const GOOGLE_CALENDAR_READONLY_SCOPE =
+  "https://www.googleapis.com/auth/calendar.readonly";
 
 export const DEFAULT_GOOGLE_SCOPES = [GOOGLE_GMAIL_SEND_SCOPE] as const;
 

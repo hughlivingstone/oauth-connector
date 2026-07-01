@@ -1,6 +1,6 @@
 # OAuth Token Broker
 
-Open-source OAuth token vault and broker prototype for AI agents. The current implementation supports provider-based OAuth token storage, refresh, audit events, and a Postgres-backed worker queue. Built-in providers include Microsoft, Google, GitHub, Notion, and Slack.
+Open-source OAuth token vault and broker prototype for AI agents. The current implementation stores OAuth credentials per app integration, with refresh, audit events, proxy enforcement, and a Postgres-backed worker queue. Built-in integrations include `google-gmail`, `google-calendar`, `google-drive`, `microsoft-outlook`, `microsoft-calendar`, `microsoft-onedrive`, `github`, `slack`, `notion`, and `linear`.
 
 ## Local Smoke Run
 
@@ -92,10 +92,10 @@ GET /v1/admin/tenants
 GET /v1/admin/tenants/:tenantId
 GET /v1/admin/tenants/:tenantId/api-keys
 GET /v1/admin/tenants/:tenantId/connections
-GET /v1/admin/providers
-GET /v1/admin/providers/:providerKey/scopes
-GET /v1/admin/tenants/:tenantId/provider-configs/:providerKey
-PUT /v1/admin/tenants/:tenantId/provider-configs/:providerKey
+GET /v1/admin/integrations
+GET /v1/admin/integrations/:integrationKey/scopes
+GET /v1/admin/tenants/:tenantId/integration-configs/:integrationKey
+PUT /v1/admin/tenants/:tenantId/integration-configs/:integrationKey
 GET /v1/admin/tenants/:tenantId/oauth-webhook
 PUT /v1/admin/tenants/:tenantId/oauth-webhook
 POST /v1/admin/tenants/:tenantId/oauth-webhook/rotate-secret
@@ -190,6 +190,8 @@ GITHUB_CLIENT_ID
 GITHUB_CLIENT_SECRET
 NOTION_CLIENT_ID
 NOTION_CLIENT_SECRET
+LINEAR_CLIENT_ID
+LINEAR_CLIENT_SECRET
 SLACK_CLIENT_ID
 SLACK_CLIENT_SECRET
 SLACK_TOKEN_ROTATION_MODE

@@ -11,9 +11,9 @@ import { BrokerService } from "./broker.service";
 import { ConnectionsController } from "./connections.controller";
 import { ConnectionsService } from "./connections.service";
 import { HealthController } from "./health.controller";
+import { IntegrationConfigsService } from "./integration-configs.service";
 import { OAuthController } from "./oauth.controller";
 import { OAuthService } from "./oauth.service";
-import { ProviderConfigsService } from "./provider-configs.service";
 import { TenantAuthGuard } from "./tenant-auth.guard";
 import { TenantsController } from "./tenants.controller";
 import { TenantsService } from "./tenants.service";
@@ -36,7 +36,7 @@ import { TenantsService } from "./tenants.service";
     TenantAuthGuard,
     ApiKeysService,
     TenantsService,
-    ProviderConfigsService,
+    IntegrationConfigsService,
     ConnectionsService,
     OAuthService,
     BrokerService

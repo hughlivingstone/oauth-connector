@@ -2,6 +2,7 @@ export * from "./audit.service";
 export * from "./config";
 export * from "./github.provider";
 export * from "./google.provider";
+export * from "./linear.provider";
 export * from "./microsoft.provider";
 export * from "./notion.provider";
 export * from "./oauth-provider.registry";

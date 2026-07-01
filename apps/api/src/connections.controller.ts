@@ -37,16 +37,19 @@ export class ConnectionsController {
   @UseGuards(TenantAuthGuard)
   @ApiOperation({ summary: "List tenant connections" })
   @ApiQuery({ name: "userId", required: false })
+  @ApiQuery({ name: "integrationKey", required: false, example: "google-gmail" })
   @ApiQuery({ name: "providerKey", required: false, example: "slack" })
   @ApiOkResponse({ type: ListConnectionsResponseDto })
   async listConnections(
     @Req() request: TenantAuthenticatedRequest,
     @Query("userId") userId?: string,
+    @Query("integrationKey") integrationKey?: string,
     @Query("providerKey") providerKey?: string
   ) {
     return this.connections.listConnections({
       tenantId: request.tenantAuth.tenantId,
       userId,
+      integrationKey,
       providerKey
     });
   }

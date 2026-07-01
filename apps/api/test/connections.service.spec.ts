@@ -13,6 +13,7 @@ describe("ConnectionsService", () => {
       id: "connection-1",
       tenantId: "tenant-1",
       userId: "user-1",
+      integrationKey: "microsoft-outlook",
       providerKey: "microsoft",
       status: "ACTIVE",
       reconnectRequiredAt: null
@@ -27,6 +28,7 @@ describe("ConnectionsService", () => {
       service.listConnections({
         tenantId: "tenant-1",
         userId: "user-1",
+        integrationKey: "microsoft-outlook",
         providerKey: "microsoft"
       })
     ).resolves.toEqual({
@@ -43,6 +45,7 @@ describe("ConnectionsService", () => {
       expect.objectContaining({
         where: {
           tenantId: "tenant-1",
+          integrationKey: "microsoft-outlook",
           providerKey: "microsoft",
           user: {
             externalId: "user-1"
@@ -61,6 +64,7 @@ describe("ConnectionsService", () => {
     await expect(
       service.listAdminConnections({
         tenantId: "tenant-1",
+        integrationKey: "microsoft-outlook",
         providerKey: "microsoft",
         status: "ACTIVE"
       })
@@ -79,6 +83,7 @@ describe("ConnectionsService", () => {
       expect.objectContaining({
         where: {
           tenantId: "tenant-1",
+          integrationKey: "microsoft-outlook",
           providerKey: "microsoft",
           status: "ACTIVE"
         },
@@ -172,6 +177,7 @@ function createConnectionsFixture(connectionOverrides: Record<string, unknown> =
     tenantId: "tenant-1",
     tenant: { name: "Acme" },
     user: { externalId: "user-1" },
+    integrationKey: "microsoft-outlook",
     providerKey: "microsoft",
     providerAccountId: "provider-user-1",
     displayName: "User One",
@@ -190,6 +196,7 @@ function createConnectionsFixture(connectionOverrides: Record<string, unknown> =
       findMany: vi.fn(async ({ where }: any) => {
         if (
           where.tenantId === connection.tenantId &&
+          (!where.integrationKey || where.integrationKey === connection.integrationKey) &&
           (!where.providerKey || where.providerKey === connection.providerKey) &&
           (!where.status || where.status === connection.status) &&
           (!where.user || where.user.externalId === connection.user.externalId)

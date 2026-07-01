@@ -24,7 +24,7 @@ import {
 } from "../src/openapi";
 import { OAuthController } from "../src/oauth.controller";
 import { OAuthService } from "../src/oauth.service";
-import { ProviderConfigsService } from "../src/provider-configs.service";
+import { IntegrationConfigsService } from "../src/integration-configs.service";
 import { TenantAuthGuard } from "../src/tenant-auth.guard";
 import { TenantsController } from "../src/tenants.controller";
 import { TenantsService } from "../src/tenants.service";
@@ -44,7 +44,7 @@ import { TenantsService } from "../src/tenants.service";
     { provide: TenantsService, useValue: {} },
     { provide: ApiKeysService, useValue: {} },
     { provide: AdminAuthService, useValue: {} },
-    { provide: ProviderConfigsService, useValue: {} },
+    { provide: IntegrationConfigsService, useValue: {} },
     { provide: OAuthWebhookService, useValue: {} },
     { provide: OAuthService, useValue: {} },
     { provide: ConnectionsService, useValue: {} },
@@ -107,9 +107,9 @@ describe("OpenAPI docs", () => {
         "/v1/admin/tenants/{tenantId}/api-keys",
         "/v1/admin/tenants/{tenantId}/connections",
         "/v1/admin/tenants/{tenantId}/connections/{connectionId}",
-        "/v1/admin/providers",
-        "/v1/admin/providers/{providerKey}/scopes",
-        "/v1/admin/tenants/{tenantId}/provider-configs/{providerKey}",
+        "/v1/admin/integrations",
+        "/v1/admin/integrations/{integrationKey}/scopes",
+        "/v1/admin/tenants/{tenantId}/integration-configs/{integrationKey}",
         "/v1/admin/tenants/{tenantId}/oauth-webhook",
         "/v1/admin/tenants/{tenantId}/oauth-webhook/rotate-secret",
         "/v1/admin/tenants/{tenantId}/oauth-webhook/deliveries",
@@ -162,9 +162,9 @@ describe("OpenAPI docs", () => {
     expect(document.components?.schemas).toHaveProperty("ApiKeyMetadataResponseDto");
     expect(document.components?.schemas).toHaveProperty("AdminApiKeyMetadataResponseDto");
     expect(document.components?.schemas).toHaveProperty("ListAdminApiKeysResponseDto");
-    expect(document.components?.schemas).toHaveProperty("ListProvidersResponseDto");
-    expect(document.components?.schemas).toHaveProperty("ProviderScopesResponseDto");
-    expect(document.components?.schemas).toHaveProperty("UpdateProviderConfigRequestDto");
+    expect(document.components?.schemas).toHaveProperty("ListIntegrationsResponseDto");
+    expect(document.components?.schemas).toHaveProperty("IntegrationScopesResponseDto");
+    expect(document.components?.schemas).toHaveProperty("UpdateIntegrationConfigRequestDto");
     expect(document.components?.schemas).toHaveProperty("UpdateOAuthWebhookConfigRequestDto");
     expect(document.components?.schemas).toHaveProperty("OAuthWebhookConfigResponseDto");
     expect(document.components?.schemas).toHaveProperty("WebhookDeliveryResponseDto");

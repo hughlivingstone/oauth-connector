@@ -9,6 +9,7 @@ import {
 const connection = {
   id: "connection-1",
   tenantId: "tenant-1",
+  integrationKey: "microsoft-outlook",
   providerKey: "microsoft",
   status: "ACTIVE",
   grantedScopes: [MICROSOFT_SEND_MAIL_SCOPE]
@@ -29,7 +30,7 @@ describe("broker token policy", () => {
       evaluateBrokerTokenPolicy({
         tenantId: "tenant-1",
         connection,
-        providerKey: "microsoft",
+        integrationKey: "microsoft-outlook",
         requiredScopes: [MICROSOFT_SEND_MAIL_SCOPE]
       })
     ).toEqual({ allowed: true });
@@ -40,7 +41,7 @@ describe("broker token policy", () => {
       evaluateBrokerTokenPolicy({
         tenantId: "tenant-2",
         connection,
-        providerKey: "microsoft",
+        integrationKey: "microsoft-outlook",
         requiredScopes: [MICROSOFT_SEND_MAIL_SCOPE]
       }).reason
     ).toBe("tenant_mismatch");
@@ -49,7 +50,7 @@ describe("broker token policy", () => {
       evaluateBrokerTokenPolicy({
         tenantId: "tenant-1",
         connection: { ...connection, grantedScopes: [] },
-        providerKey: "microsoft",
+        integrationKey: "microsoft-outlook",
         requiredScopes: [MICROSOFT_SEND_MAIL_SCOPE]
       }).reason
     ).toBe(`missing_required_scope:${MICROSOFT_SEND_MAIL_SCOPE}`);
@@ -110,6 +111,7 @@ describe("proxy policy", () => {
         tenantId: "tenant-1",
         connection: {
           ...connection,
+          integrationKey: "github",
           providerKey: "github",
           grantedScopes: ["repo"]
         },
@@ -124,6 +126,7 @@ describe("proxy policy", () => {
         tenantId: "tenant-1",
         connection: {
           ...connection,
+          integrationKey: "github",
           providerKey: "github",
           grantedScopes: []
         },
@@ -134,18 +137,19 @@ describe("proxy policy", () => {
     ).toBe("missing_required_scope:public_repo,repo");
   });
 
-  it("returns a stable denial for providers without proxy support", () => {
+  it("returns a stable denial for integrations without proxy support", () => {
     expect(
       evaluateProxyPolicy({
         tenantId: "tenant-1",
         connection: {
           ...connection,
+          integrationKey: "unknown",
           providerKey: "unknown"
         },
         method: "POST",
         url: "https://api.example.com/send"
       }).reason
-    ).toBe("unsupported_provider_proxy");
+    ).toBe("unsupported_integration_proxy");
   });
 
   it("strips caller supplied auth material", () => {

@@ -11,6 +11,7 @@ export const TOKEN_ENCRYPTION_ALGORITHM = "aes-256-gcm";
 export interface TokenAadContext {
   tenantId: string;
   connectionId: string;
+  integrationKey: string;
   providerKey: string;
   tokenVersion: number;
 }
@@ -51,6 +52,7 @@ export function buildTokenAad(context: TokenAadContext): string {
   return [
     `tenant=${context.tenantId}`,
     `connection=${context.connectionId}`,
+    `integration=${context.integrationKey}`,
     `provider=${context.providerKey}`,
     `version=${context.tokenVersion}`
   ].join("|");

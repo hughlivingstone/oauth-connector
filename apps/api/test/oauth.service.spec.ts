@@ -14,7 +14,7 @@ describe("OAuthService", () => {
 
     const result = await service.startAuthorization({
       tenantId: "tenant-1",
-      providerKey: "microsoft",
+      integrationKey: "microsoft-outlook",
       userId: "user-1",
       redirectAfter: "https://app.example.com/done"
     });
@@ -36,6 +36,7 @@ describe("OAuthService", () => {
       expect.objectContaining({
         data: expect.objectContaining({
           providerKey: "microsoft",
+          integrationKey: "microsoft-outlook",
           stateHash: hashOpaqueState(state ?? ""),
           requestedScopes: [...BASELINE_MICROSOFT_SCOPES, ...DEFAULT_MICROSOFT_SCOPES],
           codeVerifier: expect.any(String),
@@ -51,6 +52,7 @@ describe("OAuthService", () => {
       connection: {
         id: "connection-1",
         tenantId: "tenant-1",
+        integrationKey: "microsoft-outlook",
         providerKey: "microsoft",
         status: "RECONNECT_REQUIRED",
         scopeUpdateAvailable: false,
@@ -66,6 +68,7 @@ describe("OAuthService", () => {
 
     expect(result).toMatchObject({
       connectionId: "connection-1",
+      integrationKey: "microsoft-outlook",
       providerKey: "microsoft",
       status: "RECONNECT_REQUIRED",
       authorizationUrl: expect.any(String)
@@ -96,6 +99,7 @@ describe("OAuthService", () => {
       connection: {
         id: "connection-1",
         tenantId: "tenant-1",
+        integrationKey: "microsoft-outlook",
         providerKey: "microsoft",
         status: "ACTIVE",
         scopeUpdateAvailable: false,
@@ -117,11 +121,12 @@ describe("OAuthService", () => {
     const connectionUpsert = vi.fn(async () => ({
       id: "connection-1",
       tenantId: "tenant-1",
+      integrationKey: "microsoft-outlook",
       providerKey: "microsoft"
     }));
     const oauthStateUpdate = vi.fn(async () => undefined);
     const { service, oauthWebhooks } = createOAuthFixture({
-      providerOverrides: {
+      integrationOverrides: {
         exchangeCode: vi.fn(async () => ({
           accessToken: "access-token",
           refreshToken: "refresh-token",
@@ -142,6 +147,7 @@ describe("OAuthService", () => {
             tenantId: "tenant-1",
             userId: "user-db-1",
             providerKey: "microsoft",
+            integrationKey: "microsoft-outlook",
             stateHash: hashOpaqueState(state),
             codeVerifier: "code-verifier",
             requestedScopes: ["https://graph.microsoft.com/Mail.Send"],
@@ -188,6 +194,7 @@ describe("OAuthService", () => {
         tenantId: "tenant-1",
         userId: "user-1",
         providerKey: "microsoft",
+        integrationKey: "microsoft-outlook",
         connectionId: "connection-1",
         grantedScopes: ["https://graph.microsoft.com/Mail.Send"]
       })
@@ -205,6 +212,7 @@ describe("OAuthService", () => {
             tenantId: "tenant-1",
             userId: "user-db-1",
             providerKey: "microsoft",
+            integrationKey: "microsoft-outlook",
             stateHash: hashOpaqueState(state),
             codeVerifier: "code-verifier",
             requestedScopes: ["https://graph.microsoft.com/Mail.Send"],
@@ -239,6 +247,7 @@ describe("OAuthService", () => {
         tenantId: "tenant-1",
         userId: "user-1",
         providerKey: "microsoft",
+        integrationKey: "microsoft-outlook",
         error: "access_denied"
       })
     );
@@ -252,6 +261,7 @@ describe("OAuthService", () => {
       tenantId: "tenant-1",
       connectionId: "connection-1",
       providerKey: "google",
+      integrationKey: "google-gmail",
       version: 1,
       current: true,
       expiresAt: new Date(Date.now() - 60_000)
@@ -267,8 +277,9 @@ describe("OAuthService", () => {
       writeNewVersionTx: vi.fn(async () => undefined)
     };
     const { service } = createOAuthFixture({
+      integrationKey: "google-gmail",
       providerKey: "google",
-      providerOverrides: {
+      integrationOverrides: {
         refreshMode: "stable_refresh",
         exchangeCode: vi.fn(async () => ({
           accessToken: "access-token",
@@ -292,6 +303,7 @@ describe("OAuthService", () => {
             tenantId: "tenant-1",
             userId: "user-db-1",
             providerKey: "google",
+            integrationKey: "google-gmail",
             stateHash: hashOpaqueState(state),
             codeVerifier: "code-verifier",
             requestedScopes: ["https://www.googleapis.com/auth/gmail.send"],
@@ -310,7 +322,8 @@ describe("OAuthService", () => {
               upsert: vi.fn(async () => ({
                 id: "connection-1",
                 tenantId: "tenant-1",
-                providerKey: "google"
+                providerKey: "google",
+                integrationKey: "google-gmail"
               }))
             },
             tokenVersion: {
@@ -338,16 +351,19 @@ describe("OAuthService", () => {
 });
 
 function createOAuthFixture(input: {
+  integrationKey?: string;
   providerKey?: string;
   connection?: Record<string, unknown> | null;
-  providerOverrides?: Record<string, unknown>;
+  integrationOverrides?: Record<string, unknown>;
   prismaOverrides?: Record<string, unknown>;
   tokenVault?: Record<string, unknown>;
   oauthWebhooks?: Record<string, unknown>;
 } = {}) {
+  const integrationKey = input.integrationKey ?? "microsoft-outlook";
   const providerKey = input.providerKey ?? "microsoft";
-  const provider = {
-    key: providerKey,
+  const integration = {
+    integrationKey,
+    providerKey,
     clientIdConfigKey: "MICROSOFT_CLIENT_ID",
     refreshMode: "stable_refresh",
     resolveAuthorizationScopes: vi.fn(resolveMicrosoftOAuthScopes),
@@ -355,14 +371,14 @@ function createOAuthFixture(input: {
     exchangeCode: vi.fn(),
     getIdentity: vi.fn(),
     resolveGrantedScopes: vi.fn(),
-    ...input.providerOverrides
+    ...input.integrationOverrides
   };
-  const providers = {
-    getOrThrow: vi.fn((providerKey: string) => {
-      if (providerKey !== provider.key) {
-        throw new BadRequestException("Unsupported provider");
+  const integrations = {
+    getOrThrow: vi.fn((candidate: string) => {
+      if (candidate !== integration.integrationKey) {
+        throw new BadRequestException("Unsupported integration");
       }
-      return provider;
+      return integration;
     })
   };
   const prisma = {
@@ -389,8 +405,8 @@ function createOAuthFixture(input: {
       return values[key];
     })
   };
-  const providerConfigs = {
-    getProviderConfig: vi.fn(async () => ({
+  const integrationConfigs = {
+    getIntegrationConfig: vi.fn(async () => ({
       scopes: [...DEFAULT_MICROSOFT_SCOPES]
     }))
   };
@@ -407,19 +423,19 @@ function createOAuthFixture(input: {
   const service = new OAuthService(
     config as any,
     prisma as any,
-    providerConfigs as any,
+    integrationConfigs as any,
     tokenVault as any,
     audit as any,
     oauthWebhooks as any,
-    providers as any
+    integrations as any
   );
 
   return {
     service,
     prisma,
-    provider,
-    providers,
-    providerConfigs,
+    integration,
+    integrations,
+    integrationConfigs,
     tokenVault,
     audit,
     oauthWebhooks

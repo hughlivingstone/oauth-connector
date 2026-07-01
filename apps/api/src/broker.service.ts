@@ -12,7 +12,7 @@ import {
 } from "@oauth-vault/policy";
 import {
   AuditService,
-  OAuthProviderRegistry,
+  OAuthIntegrationRegistry,
   PrismaService,
   TokenRefreshService
 } from "@oauth-vault/server";
@@ -27,8 +27,8 @@ export class BrokerService {
     private readonly refresh: TokenRefreshService,
     @Inject(AuditService)
     private readonly audit: AuditService,
-    @Inject(OAuthProviderRegistry)
-    private readonly providers: OAuthProviderRegistry
+    @Inject(OAuthIntegrationRegistry)
+    private readonly integrations: OAuthIntegrationRegistry
   ) {}
 
   async issueToken(
@@ -48,20 +48,22 @@ export class BrokerService {
     const connection = await this.prisma.connection.findUnique({
       where: { id: connectionId }
     });
-    const provider = connection ? this.providers.get(connection.providerKey) : undefined;
+    const integration = connection
+      ? this.integrations.get(connection.integrationKey)
+      : undefined;
     const policy = evaluateBrokerTokenPolicy({
       tenantId: auth.tenantId,
       connection,
-      providerKey: connection?.providerKey ?? "",
+      integrationKey: connection?.integrationKey ?? "",
       requiredScopes: body.requiredScopes
     });
     if (!policy.allowed) {
       await this.auditDenied(auth, connection?.id, policy.reason);
       throw new ForbiddenException(policy.reason);
     }
-    if (!connection || !provider) {
-      await this.auditDenied(auth, connection?.id, "unsupported_provider");
-      throw new ForbiddenException("unsupported_provider");
+    if (!connection || !integration) {
+      await this.auditDenied(auth, connection?.id, "unsupported_integration");
+      throw new ForbiddenException("unsupported_integration");
     }
 
     const token = await this.refresh.ensureFreshToken(connectionId);
@@ -73,7 +75,8 @@ export class BrokerService {
       connectionId,
       apiKeyId: auth.apiKeyId,
       metadata: {
-        providerKey: provider.key,
+        integrationKey: integration.integrationKey,
+        providerKey: integration.providerKey,
         requiredScopes: body.requiredScopes,
         tokenVersion: token.tokenVersion.version
       }
@@ -82,6 +85,7 @@ export class BrokerService {
     return {
       accessToken: token.accessToken,
       expiresAt: token.expiresAt ?? null,
+      integrationKey: connection.integrationKey,
       providerKey: connection.providerKey,
       connectionId,
       grantedScopes: connection.grantedScopes
@@ -104,14 +108,16 @@ export class BrokerService {
     const connection = await this.prisma.connection.findUnique({
       where: { id: connectionId }
     });
-    const provider = connection ? this.providers.get(connection.providerKey) : undefined;
+    const integration = connection
+      ? this.integrations.get(connection.integrationKey)
+      : undefined;
     const policy = evaluateProxyPolicy({
       tenantId: auth.tenantId,
       connection,
-      providerKey: connection?.providerKey ?? "",
+      integrationKey: connection?.integrationKey ?? "",
       method: body.method,
       url: body.url,
-      proxyRules: provider?.proxyRules ?? []
+      proxyRules: integration?.proxyRules ?? []
     });
     if (!policy.allowed) {
       await this.auditDenied(auth, connection?.id, policy.reason);
@@ -140,6 +146,7 @@ export class BrokerService {
       connectionId,
       apiKeyId: auth.apiKeyId,
       metadata: {
+        integrationKey: connection?.integrationKey,
         providerKey: connection?.providerKey,
         method: body.method.toUpperCase(),
         url: body.url,

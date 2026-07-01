@@ -32,7 +32,7 @@ export class BrokerController {
   @ApiOperation({
     summary: "Issue a provider access token",
     description:
-      "Returns a fresh provider token only when the tenant owns the active connection and the connection has every requested scope."
+      "Returns a fresh provider token only when the tenant owns the active integration connection and the connection has every requested scope."
   })
   @ApiParam({ name: "connectionId", format: "uuid" })
   @ApiBody({ type: IssueTokenRequestDto })
@@ -52,7 +52,7 @@ export class BrokerController {
   @ApiOperation({
     summary: "Proxy an allowed provider request",
     description:
-      "Allows only provider-registered proxy routes for active connections with the required provider scopes."
+      "Allows only integration-registered proxy routes for active connections with the required integration scopes."
   })
   @ApiParam({ name: "connectionId", format: "uuid" })
   @ApiBody({ type: ProxyRequestDto })

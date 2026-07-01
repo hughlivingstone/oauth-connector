@@ -4,8 +4,8 @@ import { TenantsService } from "../src/tenants.service";
 
 describe("TenantsService", () => {
   it("lists tenants with dashboard summary counts", async () => {
-    const { prisma, audit, providers } = createTenantsFixture();
-    const service = new TenantsService(prisma as any, audit as any, providers as any);
+    const { prisma, audit, integrations } = createTenantsFixture();
+    const service = new TenantsService(prisma as any, audit as any, integrations as any);
 
     await expect(service.listTenants()).resolves.toEqual({
       tenants: [
@@ -33,9 +33,9 @@ describe("TenantsService", () => {
     );
   });
 
-  it("gets tenant dashboard detail with provider configs", async () => {
-    const { prisma, audit, providers } = createTenantsFixture();
-    const service = new TenantsService(prisma as any, audit as any, providers as any);
+  it("gets tenant dashboard detail with integration configs", async () => {
+    const { prisma, audit, integrations } = createTenantsFixture();
+    const service = new TenantsService(prisma as any, audit as any, integrations as any);
 
     await expect(service.getTenant({ tenantId: "tenant-1" })).resolves.toEqual(
       expect.objectContaining({
@@ -43,11 +43,12 @@ describe("TenantsService", () => {
         status: "ACTIVE",
         apiKeyCount: 2,
         connectionCount: 3,
-        providerConfigs: [
+        integrationConfigs: [
           {
             tenantId: "tenant-1",
+            integrationKey: "microsoft-outlook",
             providerKey: "microsoft",
-            scopes: ["https://graph.microsoft.com/User.Read"]
+            scopes: ["https://graph.microsoft.com/Mail.Send"]
           }
         ]
       })
@@ -55,56 +56,62 @@ describe("TenantsService", () => {
   });
 
   it("throws when tenant dashboard detail is missing", async () => {
-    const { prisma, audit, providers } = createTenantsFixture();
-    const service = new TenantsService(prisma as any, audit as any, providers as any);
+    const { prisma, audit, integrations } = createTenantsFixture();
+    const service = new TenantsService(prisma as any, audit as any, integrations as any);
 
     await expect(service.getTenant({ tenantId: "missing" })).rejects.toBeInstanceOf(
       NotFoundException
     );
   });
 
-  it("creates default provider configs for every registered provider", async () => {
-    const { prisma, audit, providers } = createTenantsFixture();
-    const service = new TenantsService(prisma as any, audit as any, providers as any);
+  it("creates default integration configs for every registered integration", async () => {
+    const { prisma, audit, integrations } = createTenantsFixture();
+    const service = new TenantsService(prisma as any, audit as any, integrations as any);
 
     await expect(service.createTenant({ name: "Acme" })).resolves.toEqual(
       expect.objectContaining({
         id: "tenant-created",
         name: "Acme",
         status: "ACTIVE",
-        providerConfigs: [
+        integrationConfigs: [
           {
             tenantId: "tenant-created",
+            integrationKey: "microsoft-outlook",
             providerKey: "microsoft",
-            scopes: ["https://graph.microsoft.com/User.Read"]
+            scopes: ["https://graph.microsoft.com/Mail.Send"]
           },
           {
             tenantId: "tenant-created",
+            integrationKey: "google-gmail",
             providerKey: "google",
             scopes: ["https://www.googleapis.com/auth/gmail.send"]
           },
           {
             tenantId: "tenant-created",
+            integrationKey: "slack",
             providerKey: "slack",
             scopes: ["bot:chat:write"]
           }
         ]
       })
     );
-    expect(prisma.providerConfig.createMany).toHaveBeenCalledWith({
+    expect(prisma.integrationConfig.createMany).toHaveBeenCalledWith({
       data: [
         {
           tenantId: "tenant-created",
+          integrationKey: "microsoft-outlook",
           providerKey: "microsoft",
-          scopes: ["https://graph.microsoft.com/User.Read"]
+          scopes: ["https://graph.microsoft.com/Mail.Send"]
         },
         {
           tenantId: "tenant-created",
+          integrationKey: "google-gmail",
           providerKey: "google",
           scopes: ["https://www.googleapis.com/auth/gmail.send"]
         },
         {
           tenantId: "tenant-created",
+          integrationKey: "slack",
           providerKey: "slack",
           scopes: ["bot:chat:write"]
         }
@@ -113,14 +120,14 @@ describe("TenantsService", () => {
     expect(audit.write).toHaveBeenCalledWith(
       expect.objectContaining({
         eventType: "tenant.created",
-        metadata: { defaultProviders: ["microsoft", "google", "slack"] }
+        metadata: { defaultIntegrations: ["microsoft-outlook", "google-gmail", "slack"] }
       })
     );
   });
 
   it("creates a dashboard tenant with requested status and admin audit actor", async () => {
-    const { prisma, audit, providers } = createTenantsFixture();
-    const service = new TenantsService(prisma as any, audit as any, providers as any);
+    const { prisma, audit, integrations } = createTenantsFixture();
+    const service = new TenantsService(prisma as any, audit as any, integrations as any);
 
     await expect(
       service.createTenant({
@@ -150,8 +157,8 @@ describe("TenantsService", () => {
   });
 
   it("updates tenant metadata for the dashboard", async () => {
-    const { prisma, audit, providers } = createTenantsFixture();
-    const service = new TenantsService(prisma as any, audit as any, providers as any);
+    const { prisma, audit, integrations } = createTenantsFixture();
+    const service = new TenantsService(prisma as any, audit as any, integrations as any);
 
     await expect(
       service.updateTenant({
@@ -179,8 +186,8 @@ describe("TenantsService", () => {
   });
 
   it("updates tenant status for the dashboard", async () => {
-    const { prisma, audit, providers } = createTenantsFixture();
-    const service = new TenantsService(prisma as any, audit as any, providers as any);
+    const { prisma, audit, integrations } = createTenantsFixture();
+    const service = new TenantsService(prisma as any, audit as any, integrations as any);
 
     await expect(
       service.updateTenantStatus({
@@ -207,8 +214,8 @@ describe("TenantsService", () => {
   });
 
   it("rejects invalid tenant status updates", async () => {
-    const { prisma, audit, providers } = createTenantsFixture();
-    const service = new TenantsService(prisma as any, audit as any, providers as any);
+    const { prisma, audit, integrations } = createTenantsFixture();
+    const service = new TenantsService(prisma as any, audit as any, integrations as any);
 
     await expect(
       service.updateTenantStatus({ tenantId: "tenant-1", status: "PAUSED" })
@@ -216,8 +223,8 @@ describe("TenantsService", () => {
   });
 
   it("deletes tenants with an admin audit event", async () => {
-    const { prisma, audit, providers } = createTenantsFixture();
-    const service = new TenantsService(prisma as any, audit as any, providers as any);
+    const { prisma, audit, integrations } = createTenantsFixture();
+    const service = new TenantsService(prisma as any, audit as any, integrations as any);
 
     await expect(
       service.deleteTenant({
@@ -252,11 +259,12 @@ function createTenantsFixture() {
       apiKeys: 2,
       connections: 3
     },
-    providerConfigs: [
+    integrationConfigs: [
       {
         tenantId: "tenant-1",
+        integrationKey: "microsoft-outlook",
         providerKey: "microsoft",
-        scopes: ["https://graph.microsoft.com/User.Read"]
+        scopes: ["https://graph.microsoft.com/Mail.Send"]
       }
     ]
   };
@@ -279,23 +287,26 @@ function createTenantsFixture() {
       })),
       delete: vi.fn(async () => tenant)
     },
-    providerConfig: {
+    integrationConfig: {
       createMany: vi.fn(async ({ data }: any) => ({ count: data.length }))
     },
     $transaction: vi.fn(async (callback: any) => callback(prisma))
   };
-  const providers = {
+  const integrations = {
     list: vi.fn(() => [
       {
-        key: "microsoft",
-        defaultScopes: ["https://graph.microsoft.com/User.Read"]
+        integrationKey: "microsoft-outlook",
+        providerKey: "microsoft",
+        defaultScopes: ["https://graph.microsoft.com/Mail.Send"]
       },
       {
-        key: "google",
+        integrationKey: "google-gmail",
+        providerKey: "google",
         defaultScopes: ["https://www.googleapis.com/auth/gmail.send"]
       },
       {
-        key: "slack",
+        integrationKey: "slack",
+        providerKey: "slack",
         defaultScopes: ["bot:chat:write"]
       }
     ])
@@ -303,5 +314,5 @@ function createTenantsFixture() {
   const audit = {
     write: vi.fn(async () => undefined)
   };
-  return { prisma, audit, providers };
+  return { prisma, audit, integrations };
 }

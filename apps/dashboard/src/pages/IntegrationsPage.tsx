@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { RefreshCw, Save } from "lucide-react";
 import { api } from "../api/client";
-import type { ProviderConfig, ProviderMetadata, ProviderScopes } from "../api/types";
+import type {
+  IntegrationConfig,
+  IntegrationMetadata,
+  IntegrationScopes
+} from "../api/types";
 import { ErrorState, LoadingState } from "../components/States";
 import { Table } from "../components/Table";
 import { useToast } from "../components/Toast";
@@ -12,62 +16,64 @@ import { titleCase } from "../lib/format";
 
 type ScopeView = "all" | "selected" | "available";
 
-export function ProvidersPage() {
+export function IntegrationsPage() {
   const { permissions } = useAuth();
   const { selectedTenantId, selectedTenant } = useTenants();
   const { showToast } = useToast();
-  const [providers, setProviders] = useState<ProviderMetadata[]>([]);
-  const [selectedProviderKey, setSelectedProviderKey] = useState("");
-  const [providerScopes, setProviderScopes] = useState<ProviderScopes | null>(null);
-  const [providerConfig, setProviderConfig] = useState<ProviderConfig | null>(null);
+  const [integrations, setIntegrations] = useState<IntegrationMetadata[]>([]);
+  const [selectedIntegrationKey, setSelectedIntegrationKey] = useState("");
+  const [integrationScopes, setIntegrationScopes] = useState<IntegrationScopes | null>(null);
+  const [integrationConfig, setIntegrationConfig] = useState<IntegrationConfig | null>(null);
   const [selectedScopes, setSelectedScopes] = useState<string[]>([]);
   const [scopeView, setScopeView] = useState<ScopeView>("all");
-  const [loadingProviders, setLoadingProviders] = useState(true);
+  const [loadingIntegrations, setLoadingIntegrations] = useState(true);
   const [loadingConfig, setLoadingConfig] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const loadProviders = async () => {
-    setLoadingProviders(true);
+  const loadIntegrations = async () => {
+    setLoadingIntegrations(true);
     setError(null);
     try {
-      const result = await api.listProviders();
-      setProviders(result.providers);
-      setSelectedProviderKey((current) => current || result.providers[0]?.providerKey || "");
+      const result = await api.listIntegrations();
+      setIntegrations(result.integrations);
+      setSelectedIntegrationKey(
+        (current) => current || result.integrations[0]?.integrationKey || ""
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Unable to load providers");
+      setError(err instanceof Error ? err.message : "Unable to load integrations");
     } finally {
-      setLoadingProviders(false);
+      setLoadingIntegrations(false);
     }
   };
 
   useEffect(() => {
-    void loadProviders();
+    void loadIntegrations();
   }, []);
 
   useEffect(() => {
     let ignore = false;
-    async function loadProviderConfig() {
-      if (!selectedProviderKey) {
+    async function loadIntegrationConfig() {
+      if (!selectedIntegrationKey) {
         return;
       }
       setLoadingConfig(true);
       setError(null);
       try {
         const [scopes, config] = await Promise.all([
-          api.getProviderScopes(selectedProviderKey),
+          api.getIntegrationScopes(selectedIntegrationKey),
           selectedTenantId
-            ? api.getProviderConfig(selectedTenantId, selectedProviderKey)
+            ? api.getIntegrationConfig(selectedTenantId, selectedIntegrationKey)
             : Promise.resolve(null)
         ]);
         if (!ignore) {
-          setProviderScopes(scopes);
-          setProviderConfig(config);
+          setIntegrationScopes(scopes);
+          setIntegrationConfig(config);
           setSelectedScopes(config?.scopes ?? scopes.defaultScopes);
         }
       } catch (err) {
         if (!ignore) {
-          setError(err instanceof Error ? err.message : "Unable to load provider config");
+          setError(err instanceof Error ? err.message : "Unable to load integration config");
         }
       } finally {
         if (!ignore) {
@@ -75,32 +81,32 @@ export function ProvidersPage() {
         }
       }
     }
-    void loadProviderConfig();
+    void loadIntegrationConfig();
     return () => {
       ignore = true;
     };
-  }, [selectedProviderKey, selectedTenantId]);
+  }, [selectedIntegrationKey, selectedTenantId]);
 
-  const selectedProvider = providers.find(
-    (provider) => provider.providerKey === selectedProviderKey
+  const selectedIntegration = integrations.find(
+    (integration) => integration.integrationKey === selectedIntegrationKey
   );
 
   const scopeRows = useMemo(() => {
-    if (!providerScopes) {
+    if (!integrationScopes) {
       return [];
     }
     const metadataByScope = new Map(
-      providerScopes.scopeMetadata.map((scope) => [scope.scope, scope])
+      integrationScopes.scopeMetadata.map((scope) => [scope.scope, scope])
     );
-    return providerScopes.supportedScopes
+    return integrationScopes.supportedScopes
       .map((scope) => ({
         scope,
         label: metadataByScope.get(scope)?.label ?? scope,
         description: metadataByScope.get(scope)?.description,
         group: metadataByScope.get(scope)?.group,
         selected: selectedScopes.includes(scope),
-        baseline: providerScopes.baselineScopes.includes(scope),
-        defaultScope: providerScopes.defaultScopes.includes(scope)
+        baseline: integrationScopes.baselineScopes.includes(scope),
+        defaultScope: integrationScopes.defaultScopes.includes(scope)
       }))
       .filter((scope) => {
         if (scopeView === "selected") {
@@ -111,7 +117,7 @@ export function ProvidersPage() {
         }
         return true;
       });
-  }, [providerScopes, scopeView, selectedScopes]);
+  }, [integrationScopes, scopeView, selectedScopes]);
 
   const toggleScope = (scope: string) => {
     setSelectedScopes((current) =>
@@ -122,36 +128,36 @@ export function ProvidersPage() {
   };
 
   const saveConfig = async () => {
-    if (!selectedTenantId || !selectedProviderKey) {
+    if (!selectedTenantId || !selectedIntegrationKey) {
       return;
     }
     setSaving(true);
     try {
-      const saved = await api.updateProviderConfig(
+      const saved = await api.updateIntegrationConfig(
         selectedTenantId,
-        selectedProviderKey,
+        selectedIntegrationKey,
         selectedScopes
       );
-      setProviderConfig(saved);
+      setIntegrationConfig(saved);
       setSelectedScopes(saved.scopes);
-      showToast("Provider config saved", "success");
+      showToast("Integration config saved", "success");
     } catch (err) {
-      showToast(err instanceof Error ? err.message : "Unable to save provider config", "error");
+      showToast(err instanceof Error ? err.message : "Unable to save integration config", "error");
     } finally {
       setSaving(false);
     }
   };
 
-  if (loadingProviders) {
-    return <LoadingState label="Loading providers" />;
+  if (loadingIntegrations) {
+    return <LoadingState label="Loading integrations" />;
   }
 
-  if (error && providers.length === 0) {
+  if (error && integrations.length === 0) {
     return (
       <ErrorState
         message={error}
         action={
-          <Button variant="secondary" onClick={() => void loadProviders()}>
+          <Button variant="secondary" onClick={() => void loadIntegrations()}>
             Retry
           </Button>
         }
@@ -160,47 +166,52 @@ export function ProvidersPage() {
   }
 
   return (
-    <div className="page-stack providers-layout">
+    <div className="page-stack integrations-layout">
       <section className="section-block">
         <div className="section-heading">
           <div>
-            <h3>Supported providers</h3>
-            <p>Provider capabilities and refresh behavior exposed by the API.</p>
+            <h3>Supported integrations</h3>
+            <p>App-level credential boundaries grouped by provider family.</p>
           </div>
           <button
             type="button"
             className="icon-button"
-            aria-label="Refresh providers"
-            onClick={() => void loadProviders()}
+            aria-label="Refresh integrations"
+            onClick={() => void loadIntegrations()}
           >
             <RefreshCw size={16} aria-hidden="true" />
           </button>
         </div>
         <Table
-          rows={providers}
-          getRowKey={(provider) => provider.providerKey}
+          rows={integrations}
+          getRowKey={(integration) => integration.integrationKey}
           columns={[
             {
-              key: "provider",
-              header: "Provider",
-              render: (provider) => (
+              key: "integration",
+              header: "Integration",
+              render: (integration) => (
                 <button
                   type="button"
                   className={`table-link ${
-                    selectedProviderKey === provider.providerKey ? "active" : ""
+                    selectedIntegrationKey === integration.integrationKey ? "active" : ""
                   }`}
-                  onClick={() => setSelectedProviderKey(provider.providerKey)}
+                  onClick={() => setSelectedIntegrationKey(integration.integrationKey)}
                 >
-                  {provider.displayName}
+                  {integration.displayName}
                 </button>
               )
             },
             {
+              key: "provider",
+              header: "Provider",
+              render: (integration) => integration.providerDisplayName
+            },
+            {
               key: "capabilities",
               header: "Capabilities",
-              render: (provider) => (
+              render: (integration) => (
                 <div className="chip-list">
-                  {provider.capabilities.map((capability) => (
+                  {integration.capabilities.map((capability) => (
                     <Chip key={capability}>{capability}</Chip>
                   ))}
                 </div>
@@ -209,7 +220,7 @@ export function ProvidersPage() {
             {
               key: "refresh",
               header: "Refresh",
-              render: (provider) => titleCase(provider.refreshMode)
+              render: (integration) => titleCase(integration.refreshMode)
             }
           ]}
         />
@@ -218,17 +229,17 @@ export function ProvidersPage() {
       <section className="section-block">
         <div className="section-heading">
           <div>
-            <h3>{selectedProvider?.displayName ?? "Provider"} scopes</h3>
+            <h3>{selectedIntegration?.displayName ?? "Integration"} scopes</h3>
             <p>
               {selectedTenant
                 ? `Tenant config for ${selectedTenant.name || selectedTenant.id}`
-                : "Select a tenant to edit provider scopes."}
+                : "Select a tenant to edit integration scopes."}
             </p>
           </div>
           <div className="toolbar-actions">
             <Segment
               value={scopeView}
-              ariaLabel="Filter provider scopes"
+              ariaLabel="Filter integration scopes"
               onChange={setScopeView}
               options={[
                 { value: "all", label: "All" },
@@ -247,26 +258,26 @@ export function ProvidersPage() {
         </div>
 
         {loadingConfig ? (
-          <LoadingState label="Loading provider config" />
+          <LoadingState label="Loading integration config" />
         ) : error ? (
-          <ErrorState title="Provider config unavailable" message={error} />
+          <ErrorState title="Integration config unavailable" message={error} />
         ) : (
           <>
             <div className="stat-grid compact">
               <StatCard
                 label="Selected scopes"
                 value={selectedScopes.length}
-                detail={providerConfig ? "Tenant override" : "Default preview"}
+                detail={integrationConfig ? "Tenant override" : "Default preview"}
               />
               <StatCard
                 label="Supported scopes"
-                value={providerScopes?.supportedScopes.length ?? 0}
-                detail="Provider registry"
+                value={integrationScopes?.supportedScopes.length ?? 0}
+                detail="Integration registry"
               />
               <StatCard
                 label="Baseline scopes"
-                value={providerScopes?.baselineScopes.length ?? 0}
-                detail="Provider minimum"
+                value={integrationScopes?.baselineScopes.length ?? 0}
+                detail="Integration minimum"
               />
             </div>
 

@@ -5,6 +5,7 @@ export const MICROSOFT_SEND_MAIL_URL =
 export interface PolicyConnection {
   id: string;
   tenantId: string;
+  integrationKey: string;
   providerKey: string;
   status: string;
   grantedScopes: string[];
@@ -18,14 +19,14 @@ export interface PolicyResult {
 export interface BrokerTokenPolicyInput {
   tenantId: string;
   connection?: PolicyConnection | null;
-  providerKey: string;
+  integrationKey: string;
   requiredScopes: string[];
 }
 
 export interface ProxyPolicyInput {
   tenantId: string;
   connection?: PolicyConnection | null;
-  providerKey?: string;
+  integrationKey?: string;
   method: string;
   url: string;
   proxyRules?: readonly ProxyPolicyRule[];
@@ -39,7 +40,7 @@ export interface ProxyPolicyRule {
 }
 
 export function evaluateBrokerTokenPolicy(input: BrokerTokenPolicyInput): PolicyResult {
-  const base = evaluateConnectionPolicy(input.tenantId, input.connection, input.providerKey);
+  const base = evaluateConnectionPolicy(input.tenantId, input.connection, input.integrationKey);
   if (!base.allowed) {
     return base;
   }
@@ -62,7 +63,7 @@ export function evaluateProxyPolicy(input: ProxyPolicyInput): PolicyResult {
   const base = evaluateConnectionPolicy(
     input.tenantId,
     input.connection,
-    input.providerKey ?? input.connection?.providerKey ?? ""
+    input.integrationKey ?? input.connection?.integrationKey ?? ""
   );
   if (!base.allowed) {
     return base;
@@ -70,7 +71,7 @@ export function evaluateProxyPolicy(input: ProxyPolicyInput): PolicyResult {
 
   const rules = input.proxyRules ?? [];
   if (rules.length === 0) {
-    return { allowed: false, reason: "unsupported_provider_proxy" };
+    return { allowed: false, reason: "unsupported_integration_proxy" };
   }
 
   let parsed: URL;
@@ -175,7 +176,7 @@ export function stripCallerAuthHeaders(
 function evaluateConnectionPolicy(
   tenantId: string,
   connection: PolicyConnection | null | undefined,
-  providerKey: string
+  integrationKey: string
 ): PolicyResult {
   if (!connection) {
     return { allowed: false, reason: "connection_not_found" };
@@ -186,8 +187,8 @@ function evaluateConnectionPolicy(
   if (connection.status !== "ACTIVE") {
     return { allowed: false, reason: "connection_not_active" };
   }
-  if (connection.providerKey !== providerKey) {
-    return { allowed: false, reason: "provider_mismatch" };
+  if (connection.integrationKey !== integrationKey) {
+    return { allowed: false, reason: "integration_mismatch" };
   }
   return { allowed: true };
 }

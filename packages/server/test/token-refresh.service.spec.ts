@@ -15,7 +15,7 @@ describe("TokenRefreshService", () => {
     });
 
     await expect(
-      service.ensureFreshMicrosoftToken("connection-1", { forceRefresh: true })
+      service.ensureFreshToken("connection-1", { forceRefresh: true })
     ).rejects.toBeInstanceOf(MicrosoftOAuthError);
 
     expect(prisma.connection.update).toHaveBeenCalledWith(
@@ -45,7 +45,7 @@ describe("TokenRefreshService", () => {
     });
 
     await expect(
-      service.ensureFreshMicrosoftToken("connection-1", { forceRefresh: true })
+      service.ensureFreshToken("connection-1", { forceRefresh: true })
     ).rejects.toBeInstanceOf(MicrosoftOAuthError);
 
     expect(prisma.connection.update).toHaveBeenCalledWith(
@@ -74,7 +74,7 @@ describe("TokenRefreshService", () => {
     });
 
     await expect(
-      service.ensureFreshMicrosoftToken("connection-1", {
+      service.ensureFreshToken("connection-1", {
         forceRefresh: true,
         actorType: "worker"
       })
@@ -97,7 +97,7 @@ describe("TokenRefreshService", () => {
   it("uses the same shared refresh path for broker-triggered refreshes", async () => {
     const { service, microsoft } = createRefreshFixture();
 
-    await service.ensureFreshMicrosoftToken("connection-1");
+    await service.ensureFreshToken("connection-1");
 
     expect(microsoft.refresh).toHaveBeenCalledWith({
       refreshToken: "refresh-token",
@@ -120,7 +120,7 @@ describe("TokenRefreshService", () => {
     });
 
     await expect(
-      service.ensureFreshMicrosoftToken("connection-1", { forceRefresh: true })
+      service.ensureFreshToken("connection-1", { forceRefresh: true })
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.connection.update).not.toHaveBeenCalled();
   });
@@ -133,6 +133,7 @@ function createRefreshFixture(input: {
   const connection = {
     id: "connection-1",
     tenantId: "tenant-1",
+    integrationKey: "microsoft-outlook",
     providerKey: "microsoft",
     status: "ACTIVE",
     grantedScopes: ["https://graph.microsoft.com/Mail.Send"],
@@ -143,6 +144,7 @@ function createRefreshFixture(input: {
     id: "token-version-1",
     tenantId: "tenant-1",
     connectionId: "connection-1",
+    integrationKey: "microsoft-outlook",
     providerKey: "microsoft",
     version: 1,
     current: true,
@@ -193,8 +195,9 @@ function createRefreshFixture(input: {
       };
     })
   };
-  const provider = {
-    key: "microsoft",
+  const integration = {
+    integrationKey: "microsoft-outlook",
+    providerKey: "microsoft",
     capabilities: ["oauth", "refresh", "proxy"],
     refresh: microsoft.refresh,
     resolveGrantedScopes: vi.fn((tokenScope: string | undefined, fallbackScopes: string[]) =>
@@ -207,8 +210,10 @@ function createRefreshFixture(input: {
       return undefined;
     })
   };
-  const providers = {
-    get: vi.fn((providerKey: string) => (providerKey === "microsoft" ? provider : undefined))
+  const integrations = {
+    get: vi.fn((integrationKey: string) =>
+      integrationKey === "microsoft-outlook" ? integration : undefined
+    )
   };
   const config = {
     get: vi.fn((key: string) => {
@@ -224,7 +229,7 @@ function createRefreshFixture(input: {
     prisma as any,
     tokenVault as any,
     audit as any,
-    providers as any
+    integrations as any
   );
-  return { service, prisma, tokenVault, audit, microsoft, providers };
+  return { service, prisma, tokenVault, audit, microsoft, integrations };
 }

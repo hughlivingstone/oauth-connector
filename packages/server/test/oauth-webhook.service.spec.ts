@@ -68,6 +68,7 @@ describe("OAuthWebhookService", () => {
     await service.enqueueOAuthSuccess({
       tenantId: "tenant-1",
       userId: "user-1",
+      integrationKey: "google-gmail",
       providerKey: "google",
       connectionId: "connection-1",
       grantedScopes: ["gmail.send"],
@@ -82,6 +83,7 @@ describe("OAuthWebhookService", () => {
           payload: expect.objectContaining({
             type: OAUTH_WEBHOOK_SUCCESS_EVENT,
             userId: "user-1",
+            integrationKey: "google-gmail",
             providerKey: "google",
             connectionId: "connection-1",
             grantedScopes: ["gmail.send"],
@@ -400,6 +402,7 @@ function createDelivery(input: { attemptCount?: number; status?: string } = {}) 
       type: OAUTH_WEBHOOK_SUCCESS_EVENT,
       tenantId: "tenant-1",
       userId: "user-1",
+      integrationKey: "google-gmail",
       providerKey: "google",
       connectionId: "connection-1",
       grantedScopes: ["gmail.send"],

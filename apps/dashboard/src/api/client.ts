@@ -9,9 +9,9 @@ import type {
   CurrentAdminSession,
   ListConnectionsFilters,
   OAuthWebhookConfig,
-  ProviderConfig,
-  ProviderMetadata,
-  ProviderScopes,
+  IntegrationConfig,
+  IntegrationMetadata,
+  IntegrationScopes,
   TenantDetail,
   TenantSummary,
   Connection,
@@ -155,29 +155,33 @@ export const api = {
     );
   },
 
-  async listProviders() {
-    return request<{ providers: ProviderMetadata[] }>("/v1/admin/providers");
+  async listIntegrations() {
+    return request<{ integrations: IntegrationMetadata[] }>("/v1/admin/integrations");
   },
 
-  async getProviderScopes(providerKey: string) {
-    return request<ProviderScopes>(
-      `/v1/admin/providers/${encodeURIComponent(providerKey)}/scopes`
+  async getIntegrationScopes(integrationKey: string) {
+    return request<IntegrationScopes>(
+      `/v1/admin/integrations/${encodeURIComponent(integrationKey)}/scopes`
     );
   },
 
-  async getProviderConfig(tenantId: string, providerKey: string) {
-    return request<ProviderConfig>(
+  async getIntegrationConfig(tenantId: string, integrationKey: string) {
+    return request<IntegrationConfig>(
       `/v1/admin/tenants/${encodeURIComponent(
         tenantId
-      )}/provider-configs/${encodeURIComponent(providerKey)}`
+      )}/integration-configs/${encodeURIComponent(integrationKey)}`
     );
   },
 
-  async updateProviderConfig(tenantId: string, providerKey: string, scopes: string[]) {
-    return request<ProviderConfig>(
+  async updateIntegrationConfig(
+    tenantId: string,
+    integrationKey: string,
+    scopes: string[]
+  ) {
+    return request<IntegrationConfig>(
       `/v1/admin/tenants/${encodeURIComponent(
         tenantId
-      )}/provider-configs/${encodeURIComponent(providerKey)}`,
+      )}/integration-configs/${encodeURIComponent(integrationKey)}`,
       {
         method: "PUT",
         body: { scopes }

@@ -1,6 +1,25 @@
 export type IsoDateString = string;
 
-export type SupportedProviderKey = "microsoft" | "google" | "slack" | (string & {});
+export type SupportedProviderKey =
+  | "microsoft"
+  | "google"
+  | "github"
+  | "notion"
+  | "linear"
+  | "slack"
+  | (string & {});
+export type SupportedIntegrationKey =
+  | "google-gmail"
+  | "google-calendar"
+  | "google-drive"
+  | "microsoft-outlook"
+  | "microsoft-calendar"
+  | "microsoft-onedrive"
+  | "github"
+  | "slack"
+  | "notion"
+  | "linear"
+  | (string & {});
 
 export type ConnectionStatus =
   | "ACTIVE"
@@ -42,18 +61,19 @@ export interface CreateTenantRequest {
 export interface CreateTenantResponse {
   id: string;
   name: string | null;
-  providerConfigs: ProviderConfig[];
+  integrationConfigs: IntegrationConfig[];
   createdAt: IsoDateString;
 }
 
-export interface ProviderConfig {
+export interface IntegrationConfig {
   tenantId: string;
+  integrationKey: SupportedIntegrationKey;
   providerKey: SupportedProviderKey;
   scopes: string[];
 }
 
 export interface AuthorizeConnectionRequest {
-  providerKey: SupportedProviderKey;
+  integrationKey: SupportedIntegrationKey;
   userId: string;
   redirectAfter?: string;
 }
@@ -64,6 +84,7 @@ export interface AuthorizeConnectionResponse {
 
 export interface ListConnectionsRequest {
   userId?: string;
+  integrationKey?: SupportedIntegrationKey | string;
   providerKey?: SupportedProviderKey | string;
 }
 
@@ -75,6 +96,7 @@ export interface Connection {
   id: string;
   tenantId: string;
   userId: string;
+  integrationKey: SupportedIntegrationKey | string;
   providerKey: SupportedProviderKey | string;
   providerAccountId: string | null;
   displayName: string | null;
@@ -94,6 +116,7 @@ export interface IssueTokenRequest {
 export interface IssueTokenResponse {
   accessToken: string;
   expiresAt: IsoDateString | null;
+  integrationKey: SupportedIntegrationKey | string;
   providerKey: SupportedProviderKey | string;
   connectionId: string;
   grantedScopes: string[];
@@ -179,6 +202,7 @@ export class OAuthVaultClient {
     return this.request<ListConnectionsResponse>("GET", "/v1/connections", {
       query: {
         userId: input.userId,
+        integrationKey: input.integrationKey,
         providerKey: input.providerKey
       }
     });

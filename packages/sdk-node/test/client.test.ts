@@ -21,7 +21,7 @@ describe("OAuthVaultClient", () => {
     });
 
     const result = await client.authorizeConnection({
-      providerKey: "microsoft",
+      integrationKey: "microsoft-outlook",
       userId: "user-1",
       redirectAfter: "https://app.example.com/oauth/done"
     });
@@ -40,7 +40,7 @@ describe("OAuthVaultClient", () => {
       }
     });
     expect(JSON.parse(fetch.calls[0].init?.body ?? "")).toEqual({
-      providerKey: "microsoft",
+      integrationKey: "microsoft-outlook",
       userId: "user-1",
       redirectAfter: "https://app.example.com/oauth/done"
     });
@@ -55,6 +55,7 @@ describe("OAuthVaultClient", () => {
       jsonResponse({
         accessToken: "access-token",
         expiresAt: "2026-06-17T12:00:00.000Z",
+        integrationKey: "microsoft-outlook",
         providerKey: "microsoft",
         connectionId: "connection-1",
         grantedScopes: ["Mail.Send"]
@@ -71,7 +72,11 @@ describe("OAuthVaultClient", () => {
     });
 
     await expect(
-      client.listConnections({ userId: "user 1", providerKey: "microsoft" })
+      client.listConnections({
+        userId: "user 1",
+        integrationKey: "microsoft-outlook",
+        providerKey: "microsoft"
+      })
     ).resolves.toEqual({ connections: [connection] });
     await expect(client.getConnection("connection-1")).resolves.toEqual(connection);
     await expect(client.deleteConnection("connection-1")).resolves.toMatchObject({
@@ -94,6 +99,7 @@ describe("OAuthVaultClient", () => {
     const listUrl = new URL(fetch.calls[0].input);
     expect(listUrl.pathname).toBe("/base/v1/connections");
     expect(listUrl.searchParams.get("userId")).toBe("user 1");
+    expect(listUrl.searchParams.get("integrationKey")).toBe("microsoft-outlook");
     expect(listUrl.searchParams.get("providerKey")).toBe("microsoft");
     expect(fetch.calls.map((call) => call.init?.method)).toEqual([
       "GET",
@@ -116,9 +122,10 @@ describe("OAuthVaultClient", () => {
       jsonResponse({
         id: "tenant-1",
         name: "Local",
-        providerConfigs: [
+        integrationConfigs: [
           {
             tenantId: "tenant-1",
+            integrationKey: "microsoft-outlook",
             providerKey: "microsoft",
             scopes: ["User.Read"]
           }
@@ -133,8 +140,9 @@ describe("OAuthVaultClient", () => {
 
     await expect(client.createTenant({ name: "Local" })).resolves.toMatchObject({
       id: "tenant-1",
-      providerConfigs: [
+      integrationConfigs: [
         {
+          integrationKey: "microsoft-outlook",
           providerKey: "microsoft",
           scopes: ["User.Read"]
         }
@@ -237,6 +245,7 @@ function sampleConnection(overrides: Partial<{ status: string }> = {}) {
     tenantId: "tenant-1",
     userId: "user-1",
     providerKey: "microsoft",
+    integrationKey: "microsoft-outlook",
     providerAccountId: "provider-user-1",
     displayName: "User One",
     grantedScopes: ["Mail.Send"],

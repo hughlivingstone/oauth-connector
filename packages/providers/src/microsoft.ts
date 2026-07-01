@@ -16,8 +16,11 @@ export const BASELINE_MICROSOFT_SCOPES = [
   "openid",
   "profile",
   "email",
-  "offline_access"
+  "offline_access",
+  "https://graph.microsoft.com/User.Read"
 ] as const;
+
+export const MICROSOFT_USER_READ_SCOPE = "https://graph.microsoft.com/User.Read";
 
 export const MICROSOFT_OUTLOOK_MAIL_SCOPES = [
   "https://graph.microsoft.com/Mail.ReadBasic",
@@ -30,13 +33,44 @@ export const MICROSOFT_OUTLOOK_MAIL_SCOPES = [
   "https://graph.microsoft.com/Mail.Send.Shared",
   "https://graph.microsoft.com/MailboxSettings.Read",
   "https://graph.microsoft.com/MailboxSettings.ReadWrite",
-  "https://graph.microsoft.com/User.Read"
 ] as const;
 
 export const MICROSOFT_SEND_MAIL_SCOPE = "https://graph.microsoft.com/Mail.Send";
+export const MICROSOFT_MAIL_READ_SCOPE = "https://graph.microsoft.com/Mail.Read";
+export const MICROSOFT_MAIL_READWRITE_SCOPE =
+  "https://graph.microsoft.com/Mail.ReadWrite";
+
+export const MICROSOFT_CALENDAR_SCOPES = [
+  "https://graph.microsoft.com/Calendars.Read",
+  "https://graph.microsoft.com/Calendars.Read.Shared",
+  "https://graph.microsoft.com/Calendars.ReadWrite",
+  "https://graph.microsoft.com/Calendars.ReadWrite.Shared"
+] as const;
+
+export const MICROSOFT_CALENDARS_READ_SCOPE =
+  "https://graph.microsoft.com/Calendars.Read";
+export const MICROSOFT_CALENDARS_READWRITE_SCOPE =
+  "https://graph.microsoft.com/Calendars.ReadWrite";
+
+export const MICROSOFT_ONEDRIVE_SCOPES = [
+  "https://graph.microsoft.com/Files.Read",
+  "https://graph.microsoft.com/Files.Read.All",
+  "https://graph.microsoft.com/Files.ReadWrite",
+  "https://graph.microsoft.com/Files.ReadWrite.All"
+] as const;
+
+export const MICROSOFT_FILES_READ_SCOPE = "https://graph.microsoft.com/Files.Read";
+export const MICROSOFT_FILES_READWRITE_SCOPE =
+  "https://graph.microsoft.com/Files.ReadWrite";
+
+export const MICROSOFT_GRAPH_SCOPES = [
+  ...MICROSOFT_OUTLOOK_MAIL_SCOPES,
+  ...MICROSOFT_CALENDAR_SCOPES,
+  ...MICROSOFT_ONEDRIVE_SCOPES,
+  MICROSOFT_USER_READ_SCOPE
+] as const;
 
 export const DEFAULT_MICROSOFT_SCOPES = [
-  "https://graph.microsoft.com/User.Read",
   MICROSOFT_SEND_MAIL_SCOPE
 ] as const;
 
@@ -73,7 +107,7 @@ export interface MicrosoftOAuthClientOptions {
 }
 
 export function validateMicrosoftScopes(scopes: string[]): string[] {
-  const supported = new Set<string>(MICROSOFT_OUTLOOK_MAIL_SCOPES);
+  const supported = new Set<string>(MICROSOFT_GRAPH_SCOPES);
   const unknown = unique(scopes).filter((scope) => !supported.has(scope));
   if (unknown.length > 0) {
     throw new UnknownProviderScopeError(unknown, "Microsoft");
@@ -227,8 +261,8 @@ function normalizeMicrosoftScope(scope: string): string {
   }
 
   const graphScope = `${MICROSOFT_GRAPH_ORIGIN}/${scope}`;
-  return MICROSOFT_OUTLOOK_MAIL_SCOPES.includes(
-    graphScope as (typeof MICROSOFT_OUTLOOK_MAIL_SCOPES)[number]
+  return MICROSOFT_GRAPH_SCOPES.includes(
+    graphScope as (typeof MICROSOFT_GRAPH_SCOPES)[number]
   )
     ? graphScope
     : scope;

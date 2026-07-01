@@ -8,7 +8,7 @@ import {
 import { ConfigService } from "@nestjs/config";
 import {
   AuditService,
-  OAuthProviderRegistry,
+  OAuthIntegrationRegistry,
   OAuthWebhookService,
   PrismaService,
   TokenVaultService,
@@ -16,7 +16,7 @@ import {
 } from "@oauth-vault/server";
 import { createPkcePair } from "@oauth-vault/providers";
 import { createHash, randomBytes } from "node:crypto";
-import { ProviderConfigsService } from "./provider-configs.service";
+import { IntegrationConfigsService } from "./integration-configs.service";
 
 @Injectable()
 export class OAuthService {
@@ -25,28 +25,28 @@ export class OAuthService {
     private readonly config: ConfigService,
     @Inject(PrismaService)
     private readonly prisma: PrismaService,
-    @Inject(ProviderConfigsService)
-    private readonly providerConfigs: ProviderConfigsService,
+    @Inject(IntegrationConfigsService)
+    private readonly integrationConfigs: IntegrationConfigsService,
     @Inject(TokenVaultService)
     private readonly tokenVault: TokenVaultService,
     @Inject(AuditService)
     private readonly audit: AuditService,
     @Inject(OAuthWebhookService)
     private readonly oauthWebhooks: OAuthWebhookService,
-    @Inject(OAuthProviderRegistry)
-    private readonly providers: OAuthProviderRegistry
+    @Inject(OAuthIntegrationRegistry)
+    private readonly integrations: OAuthIntegrationRegistry
   ) {}
 
   async startAuthorization(input: {
     tenantId: string;
-    providerKey: string;
+    integrationKey: string;
     userId: string;
     redirectAfter?: string;
   }) {
     if (!input.tenantId || !input.userId) {
       throw new BadRequestException("tenantId and userId are required");
     }
-    const provider = this.providers.getOrThrow(input.providerKey);
+    const integration = this.integrations.getOrThrow(input.integrationKey);
 
     const tenant = await this.prisma.tenant.findUnique({
       where: { id: input.tenantId }
@@ -69,11 +69,11 @@ export class OAuthService {
       update: {}
     });
 
-    const providerConfig = await this.providerConfigs.getProviderConfig({
+    const integrationConfig = await this.integrationConfigs.getIntegrationConfig({
       tenantId: input.tenantId,
-      providerKey: provider.key
+      integrationKey: integration.integrationKey
     });
-    const scopes = provider.resolveAuthorizationScopes(providerConfig.scopes);
+    const scopes = integration.resolveAuthorizationScopes(integrationConfig.scopes);
     const state = base64Url(randomBytes(32));
     const pkce = createPkcePair();
     const redirectUri = `${this.config.getOrThrow<string>("PUBLIC_API_URL")}/v1/oauth/callback`;
@@ -82,7 +82,8 @@ export class OAuthService {
       data: {
         tenantId: input.tenantId,
         userId: user.id,
-        providerKey: provider.key,
+        integrationKey: integration.integrationKey,
+        providerKey: integration.providerKey,
         stateHash: hashOpaqueState(state),
         codeVerifier: pkce.verifier,
         requestedScopes: scopes,
@@ -91,8 +92,8 @@ export class OAuthService {
       }
     });
 
-    const authorizationUrl = provider.buildAuthorizationUrl({
-      clientId: this.config.getOrThrow<string>(provider.clientIdConfigKey),
+    const authorizationUrl = integration.buildAuthorizationUrl({
+      clientId: this.config.getOrThrow<string>(integration.clientIdConfigKey),
       redirectUri,
       state,
       scopes,
@@ -104,7 +105,8 @@ export class OAuthService {
       actorType: "api_key",
       eventType: "oauth.start",
       metadata: {
-        providerKey: provider.key,
+        integrationKey: integration.integrationKey,
+        providerKey: integration.providerKey,
         userId: input.userId,
         scopes
       }
@@ -141,13 +143,14 @@ export class OAuthService {
 
     const result = await this.startAuthorization({
       tenantId: input.tenantId,
-      providerKey: connection.providerKey,
+      integrationKey: connection.integrationKey,
       userId: connection.user.externalId,
       redirectAfter: input.redirectAfter
     });
 
     return {
       connectionId: connection.id,
+      integrationKey: connection.integrationKey,
       providerKey: connection.providerKey,
       status: connection.status,
       authorizationUrl: result.authorizationUrl
@@ -181,6 +184,7 @@ export class OAuthService {
         await this.oauthWebhooks.enqueueOAuthFailureTx(tx, {
           tenantId: oauthState.tenantId,
           userId: oauthState.user.externalId,
+          integrationKey: oauthState.integrationKey,
           providerKey: oauthState.providerKey,
           error: query.error ?? "provider_error"
         });
@@ -190,6 +194,7 @@ export class OAuthService {
         actorType: "provider",
         eventType: "oauth.failure",
         metadata: {
+          integrationKey: oauthState.integrationKey,
           providerKey: oauthState.providerKey,
           error: query.error
         }
@@ -208,6 +213,7 @@ export class OAuthService {
         await this.oauthWebhooks.enqueueOAuthFailureTx(tx, {
           tenantId: oauthState.tenantId,
           userId: oauthState.user.externalId,
+          integrationKey: oauthState.integrationKey,
           providerKey: oauthState.providerKey,
           error: "missing_code"
         });
@@ -218,20 +224,21 @@ export class OAuthService {
     let connectionCommitted = false;
     try {
       const redirectUri = `${this.config.getOrThrow<string>("PUBLIC_API_URL")}/v1/oauth/callback`;
-      const provider = this.providers.getOrThrow(oauthState.providerKey);
-      const token = await provider.exchangeCode({
+      const integration = this.integrations.getOrThrow(oauthState.integrationKey);
+      const token = await integration.exchangeCode({
         code: query.code,
         codeVerifier: oauthState.codeVerifier,
         redirectUri
       });
-      const identity = await provider.getIdentity(token.accessToken);
-      const grantedScopes = provider.resolveGrantedScopes(
+      const identity = await integration.getIdentity(token.accessToken);
+      const grantedScopes = integration.resolveGrantedScopes(
         token.scope,
         oauthState.requestedScopes
       );
       let preservedRefreshTokenAudit:
         | {
             tenantId: string;
+            integrationKey: string;
             providerKey: string;
             connectionId: string;
             tokenVersion: number;
@@ -241,15 +248,16 @@ export class OAuthService {
       const connection = await this.prisma.$transaction(async (tx) => {
         const upserted = await tx.connection.upsert({
           where: {
-            tenantId_userId_providerKey: {
+            tenantId_userId_integrationKey: {
               tenantId: oauthState.tenantId,
               userId: oauthState.userId,
-              providerKey: oauthState.providerKey
+              integrationKey: oauthState.integrationKey
             }
           },
           create: {
             tenantId: oauthState.tenantId,
             userId: oauthState.userId,
+            integrationKey: oauthState.integrationKey,
             providerKey: oauthState.providerKey,
             providerAccountId: identity.providerAccountId ?? oauthState.user.externalId,
             displayName: identity.displayName,
@@ -285,19 +293,21 @@ export class OAuthService {
             refreshToken = previousPayload.refreshToken;
             preservedRefreshTokenAudit = {
               tenantId: current.tenantId,
+              integrationKey: current.integrationKey,
               providerKey: current.providerKey,
               connectionId: current.connectionId,
               tokenVersion: current.version
             };
           }
         }
-        if (provider.refreshMode !== "none" && token.expiresAt && !refreshToken) {
+        if (integration.refreshMode !== "none" && token.expiresAt && !refreshToken) {
           throw new BadRequestException("Provider did not return a refresh token");
         }
 
         await this.tokenVault.writeNewVersionTx(tx, {
           tenantId: oauthState.tenantId,
           connectionId: upserted.id,
+          integrationKey: oauthState.integrationKey,
           providerKey: oauthState.providerKey,
           expiresAt: token.expiresAt,
           payload: {
@@ -319,6 +329,7 @@ export class OAuthService {
         await this.oauthWebhooks.enqueueOAuthSuccessTx(tx, {
           tenantId: oauthState.tenantId,
           userId: oauthState.user.externalId,
+          integrationKey: oauthState.integrationKey,
           providerKey: oauthState.providerKey,
           connectionId: upserted.id,
           grantedScopes
@@ -335,6 +346,7 @@ export class OAuthService {
           eventType: "token.decrypted",
           connectionId: preservedRefreshTokenAudit.connectionId,
           metadata: {
+            integrationKey: preservedRefreshTokenAudit.integrationKey,
             providerKey: preservedRefreshTokenAudit.providerKey,
             tokenVersion: preservedRefreshTokenAudit.tokenVersion,
             reason: "preserve_refresh_token"
@@ -347,6 +359,7 @@ export class OAuthService {
         eventType: "oauth.success",
         connectionId: connection.id,
         metadata: {
+          integrationKey: oauthState.integrationKey,
           providerKey: oauthState.providerKey,
           grantedScopes
         }
@@ -357,6 +370,7 @@ export class OAuthService {
         eventType: "token.encrypted",
         connectionId: connection.id,
         metadata: {
+          integrationKey: oauthState.integrationKey,
           providerKey: oauthState.providerKey,
           expiresAt: token.expiresAt?.toISOString()
         }
@@ -379,6 +393,7 @@ export class OAuthService {
           await this.oauthWebhooks.enqueueOAuthFailureTx(tx, {
             tenantId: oauthState.tenantId,
             userId: oauthState.user.externalId,
+            integrationKey: oauthState.integrationKey,
             providerKey: oauthState.providerKey,
             error: oauthCallbackErrorName(error)
           });
@@ -389,6 +404,7 @@ export class OAuthService {
         actorType: "provider",
         eventType: "oauth.failure",
         metadata: {
+          integrationKey: oauthState.integrationKey,
           providerKey: oauthState.providerKey,
           error: oauthCallbackErrorName(error)
         }
