@@ -6,7 +6,6 @@ import {
   LogOut,
   Moon,
   PlugZap,
-  Send,
   ShieldCheck,
   Sun,
   Users,
@@ -28,15 +27,27 @@ interface NavItem {
   adminOnly?: boolean;
 }
 
-const navItems: NavItem[] = [
-  { to: "/tenants", label: "Tenants", icon: DatabaseZap },
-  { to: "/integrations", label: "Integrations", icon: PlugZap },
-  { to: "/connections", label: "Connections", icon: Cable },
-  { to: "/api-keys", label: "API Keys", icon: KeyRound },
-  { to: "/webhook", label: "Webhook", icon: Webhook },
-  { to: "/admin/users", label: "Admin Users", icon: Users, adminOnly: true },
-  { to: "/admin/invites", label: "Invites", icon: UserPlus, adminOnly: true }
+const navSections: Array<{ label: string; items: NavItem[] }> = [
+  {
+    label: "Operations",
+    items: [
+      { to: "/tenants", label: "Tenants", icon: DatabaseZap },
+      { to: "/integrations", label: "Integrations", icon: PlugZap },
+      { to: "/connections", label: "Connections", icon: Cable },
+      { to: "/api-keys", label: "API Keys", icon: KeyRound },
+      { to: "/webhook", label: "Webhook", icon: Webhook }
+    ]
+  },
+  {
+    label: "Access",
+    items: [
+      { to: "/admin/users", label: "Admin Users", icon: Users, adminOnly: true },
+      { to: "/admin/invites", label: "Invites", icon: UserPlus, adminOnly: true }
+    ]
+  }
 ];
+
+const navItems = navSections.flatMap((section) => section.items);
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { path, navigate } = useRouter();
@@ -66,30 +77,36 @@ export function AppShell({ children }: { children: ReactNode }) {
           </span>
           <span>
             <strong>OAuth Vault</strong>
-            <small>Admin</small>
+            <small>Token broker admin</small>
           </span>
         </Link>
         <nav className="nav-list">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const locked = item.adminOnly && !permissions.canManageAdmin;
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                className={`nav-item ${activePath(path, item.to) ? "active" : ""} ${
-                  locked ? "locked" : ""
-                }`}
-                title={locked ? "Requires ADMIN role" : item.label}
-              >
-                <Icon size={16} aria-hidden="true" />
-                <span>{item.label}</span>
-                {locked ? <small>Admin</small> : null}
-              </Link>
-            );
-          })}
+          {navSections.map((section) => (
+            <div className="nav-section" key={section.label}>
+              <span className="nav-section-label">{section.label}</span>
+              {section.items.map((item) => {
+                const Icon = item.icon;
+                const locked = item.adminOnly && !permissions.canManageAdmin;
+                return (
+                  <Link
+                    key={item.to}
+                    to={item.to}
+                    className={`nav-item ${activePath(path, item.to) ? "active" : ""} ${
+                      locked ? "locked" : ""
+                    }`}
+                    title={locked ? "Requires ADMIN role" : item.label}
+                  >
+                    <Icon size={16} aria-hidden="true" />
+                    <span>{item.label}</span>
+                    {locked ? <small>Admin</small> : null}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
         <div className="sidebar-footer">
+          <span className="sidebar-footer-label">Session</span>
           <div className="session-card">
             <span>{session?.user?.name ?? "Admin key"}</span>
             <small>{session?.user?.email ?? "Authenticated with admin API key"}</small>
@@ -100,7 +117,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <div className="main-column">
         <header className="topbar">
-          <div>
+          <div className="topbar-title">
             <div className="breadcrumbs">
               <span>Dashboard</span>
               <ChevronRight size={14} aria-hidden="true" />
@@ -109,27 +126,31 @@ export function AppShell({ children }: { children: ReactNode }) {
             <h1>{page?.label ?? routeTitle(path)}</h1>
           </div>
           <div className="topbar-actions">
-            <label className="tenant-select">
-              <span>Tenant</span>
-              <select
-                value={selectedTenantId}
-                disabled={tenantsLoading || tenants.length === 0}
-                onChange={(event) => setSelectedTenantId(event.target.value)}
-              >
-                {tenants.length === 0 ? (
-                  <option value="">No tenants</option>
-                ) : (
-                  tenants.map((tenant) => (
-                    <option key={tenant.id} value={tenant.id}>
-                      {tenant.name || shortId(tenant.id)}
-                    </option>
-                  ))
-                )}
-              </select>
-            </label>
-            <div className="selected-tenant">
-              <span>{selectedTenant?.name || "Selected tenant"}</span>
-              <small>{selectedTenant ? shortId(selectedTenant.id) : "None"}</small>
+            <div className="tenant-context" aria-label="Tenant context">
+              <label className="tenant-select">
+                <span>Tenant</span>
+                <select
+                  value={selectedTenantId}
+                  disabled={tenantsLoading || tenants.length === 0}
+                  onChange={(event) => setSelectedTenantId(event.target.value)}
+                >
+                  {tenants.length === 0 ? (
+                    <option value="">No tenants</option>
+                  ) : (
+                    tenants.map((tenant) => (
+                      <option key={tenant.id} value={tenant.id}>
+                        {tenant.name || shortId(tenant.id)}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </label>
+              <div className="selected-tenant">
+                <span>{selectedTenant?.name || "No tenant selected"}</span>
+                <small>
+                  {selectedTenant ? shortId(selectedTenant.id) : "Create or select a tenant"}
+                </small>
+              </div>
             </div>
             <button
               type="button"

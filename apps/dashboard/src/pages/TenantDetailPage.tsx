@@ -103,7 +103,7 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
     <div className="page-stack">
       <div className="entity-header">
         <div>
-          <span className="eyebrow">Tenant</span>
+          <span className="entity-kicker">Tenant record</span>
           <h2>{data.tenant.name || "Unnamed tenant"}</h2>
           <div className="row-actions">
             <code>{data.tenant.id}</code>
@@ -134,12 +134,25 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
       </div>
 
       <div className="stat-grid">
-        <StatCard label="Connections" value={data.connections.length} detail={`${activeConnections} active`} />
-        <StatCard label="API keys" value={data.apiKeys.length} detail={`${activeKeys} active`} />
+        <StatCard
+          label="Connections"
+          value={data.connections.length}
+          detail={`${activeConnections} active`}
+          icon={<Cable size={16} aria-hidden="true" />}
+          tone="accent"
+        />
+        <StatCard
+          label="API keys"
+          value={data.apiKeys.length}
+          detail={`${activeKeys} active`}
+          icon={<KeyRound size={16} aria-hidden="true" />}
+        />
         <StatCard
           label="Integration configs"
           value={data.tenant.integrationConfigs.length}
           detail="Configured app integrations"
+          icon={<PlugZap size={16} aria-hidden="true" />}
+          tone="success"
         />
       </div>
 
@@ -191,7 +204,7 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
       </section>
 
       <section className="section-block two-column">
-        <div>
+        <div className="panel-card">
           <div className="section-heading compact">
             <h3>
               <Cable size={16} aria-hidden="true" />
@@ -229,7 +242,7 @@ export function TenantDetailPage({ tenantId }: { tenantId: string }) {
           />
         </div>
 
-        <div>
+        <div className="panel-card">
           <div className="section-heading compact">
             <h3>
               <KeyRound size={16} aria-hidden="true" />

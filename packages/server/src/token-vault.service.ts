@@ -1,21 +1,22 @@
 import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
-  EncryptedTokenPayload,
+  EncryptedTokenEnvelopePayload,
+  EnvelopeKeyProvider,
   OAuthTokenPayload,
-  decryptTokenPayload,
-  encryptTokenPayload,
-  normalizeAes256Key
+  decryptTokenPayloadEnvelope,
+  encryptTokenPayloadEnvelope
 } from "@oauth-vault/crypto";
 import { Prisma, TokenVersion } from "@prisma/client";
 import { AuditService } from "./audit.service";
+import { createEnvelopeKeyProvider } from "./envelope-key-provider";
 import { PrismaService } from "./prisma.service";
 
 type PrismaTx = Prisma.TransactionClient;
 
 @Injectable()
 export class TokenVaultService {
-  private readonly key: Buffer;
+  private readonly keyProvider: EnvelopeKeyProvider;
 
   constructor(
     @Inject(ConfigService)
@@ -25,7 +26,7 @@ export class TokenVaultService {
     @Inject(AuditService)
     private readonly audit: AuditService
   ) {
-    this.key = normalizeAes256Key(config.get<string>("TOKEN_ENCRYPTION_KEY"));
+    this.keyProvider = createEnvelopeKeyProvider(config);
   }
 
   async writeNewVersion(input: {
@@ -70,7 +71,7 @@ export class TokenVaultService {
       _max: { version: true }
     });
     const nextVersion = (latest._max.version ?? 0) + 1;
-    const encrypted = encryptTokenPayload(input.payload, this.key, {
+    const encrypted = await encryptTokenPayloadEnvelope(input.payload, this.keyProvider, {
       tenantId: input.tenantId,
       connectionId: input.connectionId,
       integrationKey: input.integrationKey,
@@ -96,6 +97,14 @@ export class TokenVaultService {
         nonce: encrypted.nonce,
         authTag: encrypted.authTag,
         aad: encrypted.aad,
+        encryptionFormatVersion: encrypted.formatVersion,
+        keyProvider: encrypted.encryptedDataKey.keyProvider,
+        keyId: encrypted.encryptedDataKey.keyId,
+        keyAlgorithm: encrypted.encryptedDataKey.keyAlgorithm,
+        encryptedDataKey: encrypted.encryptedDataKey.ciphertext,
+        encryptedDataKeyNonce: encrypted.encryptedDataKey.nonce,
+        encryptedDataKeyAuthTag: encrypted.encryptedDataKey.authTag,
+        keyAad: encrypted.encryptedDataKey.aad,
         expiresAt: input.expiresAt
       }
     });
@@ -120,7 +129,7 @@ export class TokenVaultService {
       throw new NotFoundException("Token version not found");
     }
 
-    const payload = this.decryptTokenVersion(tokenVersion);
+    const payload = await this.decryptTokenVersion(tokenVersion);
     await this.audit.write({
       tenantId: input.tenantId,
       actorType: "broker",
@@ -135,8 +144,8 @@ export class TokenVaultService {
     return { payload, tokenVersion };
   }
 
-  decryptTokenVersion(tokenVersion: TokenVersion): OAuthTokenPayload {
-    return decryptTokenPayload(toEncryptedTokenPayload(tokenVersion), this.key, {
+  decryptTokenVersion(tokenVersion: TokenVersion): Promise<OAuthTokenPayload> {
+    return decryptTokenPayloadEnvelope(toEncryptedTokenPayload(tokenVersion), this.keyProvider, {
       tenantId: tokenVersion.tenantId,
       connectionId: tokenVersion.connectionId,
       integrationKey: tokenVersion.integrationKey,
@@ -146,12 +155,23 @@ export class TokenVaultService {
   }
 }
 
-function toEncryptedTokenPayload(tokenVersion: TokenVersion): EncryptedTokenPayload {
+function toEncryptedTokenPayload(tokenVersion: TokenVersion): EncryptedTokenEnvelopePayload {
   return {
-    algorithm: tokenVersion.algorithm as EncryptedTokenPayload["algorithm"],
+    algorithm: tokenVersion.algorithm as EncryptedTokenEnvelopePayload["algorithm"],
     ciphertext: tokenVersion.ciphertext,
     nonce: tokenVersion.nonce,
     authTag: tokenVersion.authTag,
-    aad: tokenVersion.aad
+    aad: tokenVersion.aad,
+    formatVersion:
+      tokenVersion.encryptionFormatVersion as EncryptedTokenEnvelopePayload["formatVersion"],
+    encryptedDataKey: {
+      keyProvider: tokenVersion.keyProvider,
+      keyId: tokenVersion.keyId,
+      keyAlgorithm: tokenVersion.keyAlgorithm,
+      ciphertext: tokenVersion.encryptedDataKey,
+      nonce: tokenVersion.encryptedDataKeyNonce ?? undefined,
+      authTag: tokenVersion.encryptedDataKeyAuthTag ?? undefined,
+      aad: tokenVersion.keyAad
+    }
   };
 }

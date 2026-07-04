@@ -15,6 +15,29 @@ export function Chip({ children, tone = "neutral" }: { children: ReactNode; tone
   return <span className={`chip chip-${tone}`}>{children}</span>;
 }
 
+export function PageHeader({
+  title,
+  description,
+  actions,
+  meta
+}: {
+  title: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+  meta?: ReactNode;
+}) {
+  return (
+    <header className="page-header">
+      <div className="page-heading-copy">
+        <h2>{title}</h2>
+        {description ? <p>{description}</p> : null}
+        {meta ? <div className="page-header-meta">{meta}</div> : null}
+      </div>
+      {actions ? <div className="page-header-actions">{actions}</div> : null}
+    </header>
+  );
+}
+
 export function Toggle({
   checked,
   onChange,
@@ -72,15 +95,22 @@ export function Segment<T extends string>({
 export function StatCard({
   label,
   value,
-  detail
+  detail,
+  icon,
+  tone = "neutral"
 }: {
   label: string;
   value: ReactNode;
   detail?: ReactNode;
+  icon?: ReactNode;
+  tone?: "neutral" | "accent" | "success" | "warning" | "danger";
 }) {
   return (
-    <section className="stat-card">
-      <span>{label}</span>
+    <section className={`stat-card stat-card-${tone}`}>
+      <div className="stat-card-top">
+        <span>{label}</span>
+        {icon ? <span className="stat-card-icon">{icon}</span> : null}
+      </div>
       <strong>{value}</strong>
       {detail ? <small>{detail}</small> : null}
     </section>

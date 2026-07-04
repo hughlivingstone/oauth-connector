@@ -1,5 +1,10 @@
 import { BadRequestException } from "@nestjs/common";
 import {
+  ENVELOPE_ENCRYPTION_FORMAT_VERSION,
+  GeneratedDataKey,
+  buildDataKeyAad,
+  buildSecretAad,
+  createLocalEnvelopeKeyProvider,
   encryptSecretValue,
   normalizeAes256Key
 } from "@oauth-vault/crypto";
@@ -368,15 +373,23 @@ function createEncryptedConfig(input: {
 }) {
   const id = input.id ?? "webhook-config-1";
   const tenantId = input.tenantId ?? "tenant-1";
+  const context = {
+    tenantId,
+    purpose: OAUTH_WEBHOOK_SIGNING_PURPOSE,
+    subjectId: id
+  };
+  const keyProvider = createLocalEnvelopeKeyProvider({
+    key: normalizeAes256Key("test-key")
+  });
+  const generated = keyProvider.generateDataKey(
+    buildDataKeyAad(buildSecretAad(context))
+  ) as GeneratedDataKey;
   const encrypted = encryptSecretValue(
     input.signingSecret ?? "signing-secret",
-    normalizeAes256Key("test-key"),
-    {
-      tenantId,
-      purpose: OAUTH_WEBHOOK_SIGNING_PURPOSE,
-      subjectId: id
-    }
+    generated.plaintextKey,
+    context
   );
+  generated.plaintextKey.fill(0);
   return {
     id,
     tenantId,
@@ -387,6 +400,14 @@ function createEncryptedConfig(input: {
     secretNonce: encrypted.nonce,
     secretAuthTag: encrypted.authTag,
     secretAad: encrypted.aad,
+    secretEncryptionFormatVersion: ENVELOPE_ENCRYPTION_FORMAT_VERSION,
+    secretKeyProvider: generated.encryptedDataKey.keyProvider,
+    secretKeyId: generated.encryptedDataKey.keyId,
+    secretKeyAlgorithm: generated.encryptedDataKey.keyAlgorithm,
+    secretEncryptedDataKey: generated.encryptedDataKey.ciphertext,
+    secretEncryptedDataKeyNonce: generated.encryptedDataKey.nonce,
+    secretEncryptedDataKeyAuthTag: generated.encryptedDataKey.authTag,
+    secretKeyAad: generated.encryptedDataKey.aad,
     createdAt: now,
     updatedAt: now
   };

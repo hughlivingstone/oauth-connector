@@ -289,7 +289,7 @@ export class OAuthService {
             }
           });
           if (current) {
-            const previousPayload = this.tokenVault.decryptTokenVersion(current);
+            const previousPayload = await this.tokenVault.decryptTokenVersion(current);
             refreshToken = previousPayload.refreshToken;
             preservedRefreshTokenAudit = {
               tenantId: current.tenantId,

@@ -57,6 +57,8 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => (value && value.trim().length > 0 ? value : undefined)),
+  TOKEN_ENCRYPTION_PROVIDER: z.enum(["local-static"]).default("local-static"),
+  TOKEN_ENCRYPTION_KEY_ID: optionalTrimmedString.default("local-static"),
   PORT: z.coerce.number().int().positive().default(3000),
   PG_BOSS_SCHEMA: z.string().min(1).default("pgboss"),
   WORKER_SCAN_INTERVAL_SECONDS: z.coerce.number().int().positive().default(60),

@@ -82,7 +82,7 @@ export class TokenRefreshService {
             throw new NotFoundException("Token version not found");
           }
 
-          const payload = this.tokenVault.decryptTokenVersion(current);
+          const payload = await this.tokenVault.decryptTokenVersion(current);
           decryptedVersion = current;
           const shouldRefresh =
             options.forceRefresh ||

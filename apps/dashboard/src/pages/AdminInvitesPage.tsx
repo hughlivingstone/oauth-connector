@@ -7,7 +7,7 @@ import { Reveal } from "../components/Reveal";
 import { ErrorState, LoadingState } from "../components/States";
 import { Table } from "../components/Table";
 import { useToast } from "../components/Toast";
-import { Button, RolePill, StatusBadge } from "../components/primitives";
+import { Button, PageHeader, RolePill, StatusBadge } from "../components/primitives";
 import { formatDateTime } from "../lib/format";
 
 export function AdminInvitesPage() {
@@ -77,19 +77,23 @@ export function AdminInvitesPage() {
 
   return (
     <div className="page-stack">
-      <div className="page-toolbar">
-        <p className="muted-line">Single-use, role-based links for admin sign-up.</p>
-        <div className="toolbar-actions">
-          <Button variant="secondary" onClick={() => void load()}>
-            <RefreshCw size={15} aria-hidden="true" />
-            Refresh
-          </Button>
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus size={15} aria-hidden="true" />
-            Create invite
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="Invite links"
+        description="Single-use, role-based links for granting admin console access."
+        meta={<span className="result-count">{invites.length} links</span>}
+        actions={
+          <div className="toolbar-actions">
+            <Button variant="secondary" onClick={() => void load()}>
+              <RefreshCw size={15} aria-hidden="true" />
+              Refresh
+            </Button>
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus size={15} aria-hidden="true" />
+              Create invite
+            </Button>
+          </div>
+        }
+      />
       <Table
         rows={invites}
         getRowKey={(invite) => invite.id}

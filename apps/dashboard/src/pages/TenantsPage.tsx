@@ -1,11 +1,11 @@
 import { FormEvent, useMemo, useState } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { Cable, DatabaseZap, KeyRound, Plus, RefreshCw, ShieldCheck } from "lucide-react";
 import { api } from "../api/client";
 import { Modal } from "../components/Modal";
 import { EmptyState, ErrorState, LoadingState } from "../components/States";
 import { Table } from "../components/Table";
 import { useToast } from "../components/Toast";
-import { Button, StatCard, StatusBadge } from "../components/primitives";
+import { Button, PageHeader, StatCard, StatusBadge } from "../components/primitives";
 import { useAuth } from "../context/AuthContext";
 import { useTenants } from "../context/TenantContext";
 import { formatDateTime, shortId } from "../lib/format";
@@ -76,34 +76,57 @@ export function TenantsPage() {
 
   return (
     <div className="page-stack">
-      <div className="page-toolbar">
-        <div className="stat-grid">
-          <StatCard label="Tenants" value={tenants.length} detail="Configured workspaces" />
-          <StatCard
-            label="Active"
-            value={tenants.filter((tenant) => tenant.status === "ACTIVE").length}
-            detail="Serving tenant API keys"
-          />
-          <StatCard label="Connections" value={totals.connections} detail="Stored accounts" />
-          <StatCard label="API keys" value={totals.apiKeys} detail="Tenant bearer keys" />
-        </div>
-        <div className="toolbar-actions">
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Refresh tenants"
-            onClick={() => void refreshTenants()}
-          >
-            <RefreshCw size={16} aria-hidden="true" />
-          </button>
-          <Button
-            disabled={!permissions.canEditConfig}
-            onClick={() => setCreateOpen(true)}
-          >
-            <Plus size={15} aria-hidden="true" />
-            New Tenant
-          </Button>
-        </div>
+      <PageHeader
+        title="Tenants"
+        description="Workspaces that own integration scopes, connected OAuth accounts, and tenant API keys."
+        actions={
+          <>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Refresh tenants"
+              onClick={() => void refreshTenants()}
+            >
+              <RefreshCw size={16} aria-hidden="true" />
+            </button>
+            <Button
+              disabled={!permissions.canEditConfig}
+              onClick={() => setCreateOpen(true)}
+            >
+              <Plus size={15} aria-hidden="true" />
+              New tenant
+            </Button>
+          </>
+        }
+      />
+
+      <div className="stat-grid">
+        <StatCard
+          label="Tenants"
+          value={tenants.length}
+          detail="Configured workspaces"
+          icon={<DatabaseZap size={16} aria-hidden="true" />}
+          tone="accent"
+        />
+        <StatCard
+          label="Active"
+          value={tenants.filter((tenant) => tenant.status === "ACTIVE").length}
+          detail="Serving tenant API keys"
+          icon={<ShieldCheck size={16} aria-hidden="true" />}
+          tone="success"
+        />
+        <StatCard
+          label="Connections"
+          value={totals.connections}
+          detail="Stored OAuth accounts"
+          icon={<Cable size={16} aria-hidden="true" />}
+        />
+        <StatCard
+          label="API keys"
+          value={totals.apiKeys}
+          detail="Tenant bearer keys"
+          icon={<KeyRound size={16} aria-hidden="true" />}
+        />
       </div>
 
       {tenants.length === 0 ? (

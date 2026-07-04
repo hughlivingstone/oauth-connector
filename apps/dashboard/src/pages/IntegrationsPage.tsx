@@ -9,7 +9,7 @@ import type {
 import { ErrorState, LoadingState } from "../components/States";
 import { Table } from "../components/Table";
 import { useToast } from "../components/Toast";
-import { Button, Chip, Segment, StatCard } from "../components/primitives";
+import { Button, Chip, PageHeader, Segment, StatCard } from "../components/primitives";
 import { useAuth } from "../context/AuthContext";
 import { useTenants } from "../context/TenantContext";
 import { titleCase } from "../lib/format";
@@ -166,146 +166,162 @@ export function IntegrationsPage() {
   }
 
   return (
-    <div className="page-stack integrations-layout">
-      <section className="section-block">
-        <div className="section-heading">
-          <div>
-            <h3>Supported integrations</h3>
-            <p>App-level credential boundaries grouped by provider family.</p>
-          </div>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label="Refresh integrations"
-            onClick={() => void loadIntegrations()}
-          >
-            <RefreshCw size={16} aria-hidden="true" />
-          </button>
-        </div>
-        <Table
-          rows={integrations}
-          getRowKey={(integration) => integration.integrationKey}
-          columns={[
-            {
-              key: "integration",
-              header: "Integration",
-              render: (integration) => (
-                <button
-                  type="button"
-                  className={`table-link ${
-                    selectedIntegrationKey === integration.integrationKey ? "active" : ""
-                  }`}
-                  onClick={() => setSelectedIntegrationKey(integration.integrationKey)}
-                >
-                  {integration.displayName}
-                </button>
-              )
-            },
-            {
-              key: "provider",
-              header: "Provider",
-              render: (integration) => integration.providerDisplayName
-            },
-            {
-              key: "capabilities",
-              header: "Capabilities",
-              render: (integration) => (
-                <div className="chip-list">
-                  {integration.capabilities.map((capability) => (
-                    <Chip key={capability}>{capability}</Chip>
-                  ))}
-                </div>
-              )
-            },
-            {
-              key: "refresh",
-              header: "Refresh",
-              render: (integration) => titleCase(integration.refreshMode)
-            }
-          ]}
-        />
-      </section>
+    <div className="page-stack">
+      <PageHeader
+        title="Integrations"
+        description="Provider capabilities and tenant-level OAuth scope boundaries."
+        meta={
+          selectedTenant ? (
+            <span className="result-count">{selectedTenant.name || selectedTenant.id}</span>
+          ) : (
+            <span className="result-count">No tenant selected</span>
+          )
+        }
+      />
 
-      <section className="section-block">
-        <div className="section-heading">
-          <div>
-            <h3>{selectedIntegration?.displayName ?? "Integration"} scopes</h3>
-            <p>
-              {selectedTenant
-                ? `Tenant config for ${selectedTenant.name || selectedTenant.id}`
-                : "Select a tenant to edit integration scopes."}
-            </p>
-          </div>
-          <div className="toolbar-actions">
-            <Segment
-              value={scopeView}
-              ariaLabel="Filter integration scopes"
-              onChange={setScopeView}
-              options={[
-                { value: "all", label: "All" },
-                { value: "selected", label: "Selected" },
-                { value: "available", label: "Available" }
-              ]}
-            />
-            <Button
-              disabled={!permissions.canEditConfig || !selectedTenantId || saving}
-              onClick={() => void saveConfig()}
+      <div className="integrations-layout">
+        <section className="section-block">
+          <div className="section-heading">
+            <div>
+              <h3>Supported integrations</h3>
+              <p>App-level credential boundaries grouped by provider family.</p>
+            </div>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Refresh integrations"
+              onClick={() => void loadIntegrations()}
             >
-              <Save size={15} aria-hidden="true" />
-              {saving ? "Saving" : "Save"}
-            </Button>
+              <RefreshCw size={16} aria-hidden="true" />
+            </button>
           </div>
-        </div>
+          <Table
+            rows={integrations}
+            getRowKey={(integration) => integration.integrationKey}
+            columns={[
+              {
+                key: "integration",
+                header: "Integration",
+                render: (integration) => (
+                  <button
+                    type="button"
+                    className={`table-link ${
+                      selectedIntegrationKey === integration.integrationKey ? "active" : ""
+                    }`}
+                    onClick={() => setSelectedIntegrationKey(integration.integrationKey)}
+                  >
+                    {integration.displayName}
+                  </button>
+                )
+              },
+              {
+                key: "provider",
+                header: "Provider",
+                render: (integration) => integration.providerDisplayName
+              },
+              {
+                key: "capabilities",
+                header: "Capabilities",
+                render: (integration) => (
+                  <div className="chip-list">
+                    {integration.capabilities.map((capability) => (
+                      <Chip key={capability}>{capability}</Chip>
+                    ))}
+                  </div>
+                )
+              },
+              {
+                key: "refresh",
+                header: "Refresh",
+                render: (integration) => titleCase(integration.refreshMode)
+              }
+            ]}
+          />
+        </section>
 
-        {loadingConfig ? (
-          <LoadingState label="Loading integration config" />
-        ) : error ? (
-          <ErrorState title="Integration config unavailable" message={error} />
-        ) : (
-          <>
-            <div className="stat-grid compact">
-              <StatCard
-                label="Selected scopes"
-                value={selectedScopes.length}
-                detail={integrationConfig ? "Tenant override" : "Default preview"}
-              />
-              <StatCard
-                label="Supported scopes"
-                value={integrationScopes?.supportedScopes.length ?? 0}
-                detail="Integration registry"
-              />
-              <StatCard
-                label="Baseline scopes"
-                value={integrationScopes?.baselineScopes.length ?? 0}
-                detail="Integration minimum"
-              />
+        <section className="section-block">
+          <div className="section-heading">
+            <div>
+              <h3>{selectedIntegration?.displayName ?? "Integration"} scopes</h3>
+              <p>
+                {selectedTenant
+                  ? `Tenant config for ${selectedTenant.name || selectedTenant.id}`
+                  : "Select a tenant to edit integration scopes."}
+              </p>
             </div>
+            <div className="toolbar-actions">
+              <Segment
+                value={scopeView}
+                ariaLabel="Filter integration scopes"
+                onChange={setScopeView}
+                options={[
+                  { value: "all", label: "All" },
+                  { value: "selected", label: "Selected" },
+                  { value: "available", label: "Available" }
+                ]}
+              />
+              <Button
+                disabled={!permissions.canEditConfig || !selectedTenantId || saving}
+                onClick={() => void saveConfig()}
+              >
+                <Save size={15} aria-hidden="true" />
+                {saving ? "Saving" : "Save"}
+              </Button>
+            </div>
+          </div>
 
-            <div className="scope-list">
-              {scopeRows.map((scope) => (
-                <label className="scope-row" key={scope.scope}>
-                  <input
-                    type="checkbox"
-                    checked={scope.selected}
-                    disabled={!permissions.canEditConfig || !selectedTenantId}
-                    onChange={() => toggleScope(scope.scope)}
-                  />
-                  <span>
-                    <strong>{scope.label}</strong>
-                    <code>{scope.scope}</code>
-                    {scope.description ? <small>{scope.description}</small> : null}
-                  </span>
-                  <span className="chip-list">
-                    {scope.group ? <Chip>{scope.group}</Chip> : null}
-                    {scope.baseline ? <Chip tone="success">baseline</Chip> : null}
-                    {scope.defaultScope ? <Chip tone="muted">default</Chip> : null}
-                  </span>
-                </label>
-              ))}
-            </div>
-          </>
-        )}
-      </section>
+          {loadingConfig ? (
+            <LoadingState label="Loading integration config" />
+          ) : error ? (
+            <ErrorState title="Integration config unavailable" message={error} />
+          ) : (
+            <>
+              <div className="stat-grid compact">
+                <StatCard
+                  label="Selected scopes"
+                  value={selectedScopes.length}
+                  detail={integrationConfig ? "Tenant override" : "Default preview"}
+                  tone="accent"
+                />
+                <StatCard
+                  label="Supported scopes"
+                  value={integrationScopes?.supportedScopes.length ?? 0}
+                  detail="Integration registry"
+                />
+                <StatCard
+                  label="Baseline scopes"
+                  value={integrationScopes?.baselineScopes.length ?? 0}
+                  detail="Integration minimum"
+                  tone="success"
+                />
+              </div>
+
+              <div className="scope-list">
+                {scopeRows.map((scope) => (
+                  <label className="scope-row" key={scope.scope}>
+                    <input
+                      type="checkbox"
+                      checked={scope.selected}
+                      disabled={!permissions.canEditConfig || !selectedTenantId}
+                      onChange={() => toggleScope(scope.scope)}
+                    />
+                    <span>
+                      <strong>{scope.label}</strong>
+                      <code>{scope.scope}</code>
+                      {scope.description ? <small>{scope.description}</small> : null}
+                    </span>
+                    <span className="chip-list">
+                      {scope.group ? <Chip>{scope.group}</Chip> : null}
+                      {scope.baseline ? <Chip tone="success">baseline</Chip> : null}
+                      {scope.defaultScope ? <Chip tone="muted">default</Chip> : null}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

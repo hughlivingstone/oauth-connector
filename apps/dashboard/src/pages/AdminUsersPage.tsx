@@ -5,7 +5,7 @@ import type { AdminRole, AdminUser } from "../api/types";
 import { ErrorState, LoadingState } from "../components/States";
 import { Table } from "../components/Table";
 import { useToast } from "../components/Toast";
-import { Button, RolePill, StatusBadge } from "../components/primitives";
+import { Button, PageHeader, RolePill, StatusBadge } from "../components/primitives";
 import { formatDateTime } from "../lib/format";
 
 export function AdminUsersPage() {
@@ -70,13 +70,17 @@ export function AdminUsersPage() {
 
   return (
     <div className="page-stack">
-      <div className="page-toolbar">
-        <p className="muted-line">People who can sign in to this admin console.</p>
-        <Button variant="secondary" onClick={() => void load()}>
-          <RefreshCw size={15} aria-hidden="true" />
-          Refresh
-        </Button>
-      </div>
+      <PageHeader
+        title="Admin users"
+        description="People who can sign in to this console and change broker configuration."
+        meta={<span className="result-count">{users.length} users</span>}
+        actions={
+          <Button variant="secondary" onClick={() => void load()}>
+            <RefreshCw size={15} aria-hidden="true" />
+            Refresh
+          </Button>
+        }
+      />
       <Table
         rows={users}
         getRowKey={(user) => user.id}

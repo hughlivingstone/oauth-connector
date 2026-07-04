@@ -66,7 +66,9 @@ export function LoginPage() {
             />
           </label>
           {error || sessionError ? (
-            <p className="form-error">{error ?? sessionError}</p>
+            <p className={error ? "form-error" : "form-note"}>
+              {error ?? "Admin API unavailable. Check the API service and try again."}
+            </p>
           ) : null}
           <Button type="submit" disabled={submitting}>
             {submitting ? "Signing in" : "Sign in"}

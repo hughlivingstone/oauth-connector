@@ -7,7 +7,7 @@ import { Reveal } from "../components/Reveal";
 import { ErrorState, LoadingState } from "../components/States";
 import { Table } from "../components/Table";
 import { useToast } from "../components/Toast";
-import { Button, Chip, StatusBadge } from "../components/primitives";
+import { Button, Chip, PageHeader, StatusBadge } from "../components/primitives";
 import { useAuth } from "../context/AuthContext";
 import { useTenants } from "../context/TenantContext";
 import { formatDateTime } from "../lib/format";
@@ -90,7 +90,19 @@ export function ApiKeysPage() {
 
   return (
     <div className="page-stack">
-      <div className="page-toolbar">
+      <PageHeader
+        title="API keys"
+        description="Tenant bearer keys for server-to-server access through the OAuth broker."
+        meta={<span className="result-count">{apiKeys.length} shown</span>}
+        actions={
+          <Button disabled={!permissions.canEditConfig} onClick={() => setCreateOpen(true)}>
+            <Plus size={15} aria-hidden="true" />
+            Create key
+          </Button>
+        }
+      />
+
+      <section className="filter-panel" aria-label="API key filters">
         <div className="filter-row">
           <label>
             <span>Tenant</span>
@@ -108,11 +120,7 @@ export function ApiKeysPage() {
             Refresh
           </Button>
         </div>
-        <Button disabled={!permissions.canEditConfig} onClick={() => setCreateOpen(true)}>
-          <Plus size={15} aria-hidden="true" />
-          Create key
-        </Button>
-      </div>
+      </section>
 
       <Table
         rows={apiKeys}

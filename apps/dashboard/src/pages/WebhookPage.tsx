@@ -6,7 +6,7 @@ import { Reveal } from "../components/Reveal";
 import { ErrorState, LoadingState } from "../components/States";
 import { Table } from "../components/Table";
 import { useToast } from "../components/Toast";
-import { Button, Chip, StatCard, StatusBadge, Toggle } from "../components/primitives";
+import { Button, Chip, PageHeader, StatCard, StatusBadge, Toggle } from "../components/primitives";
 import { useAuth } from "../context/AuthContext";
 import { useTenants } from "../context/TenantContext";
 import { formatDateTime } from "../lib/format";
@@ -128,6 +128,16 @@ export function WebhookPage() {
 
   return (
     <div className="page-stack">
+      <PageHeader
+        title="OAuth completion webhook"
+        description="Tenant callback endpoint for OAuth success, failure, and test delivery events."
+        meta={
+          selectedTenant ? (
+            <span className="result-count">{selectedTenant.name || selectedTenant.id}</span>
+          ) : null
+        }
+      />
+
       <div className="section-block two-column">
         <form className="panel-card" onSubmit={save}>
           <div className="section-heading compact">
@@ -204,8 +214,14 @@ export function WebhookPage() {
           label="Failed"
           value={deliveries.filter((delivery) => delivery.status === "FAILED").length}
           detail="Retryable from dashboard"
+          tone={deliveries.some((delivery) => delivery.status === "FAILED") ? "danger" : "neutral"}
         />
-        <StatCard label="Endpoint" value={config ? "Configured" : "Missing"} />
+        <StatCard
+          label="Endpoint"
+          value={config ? "Configured" : "Missing"}
+          detail={config?.enabled ? "Accepting deliveries" : "Disabled"}
+          tone={config?.enabled ? "success" : "warning"}
+        />
       </div>
 
       <section className="section-block">

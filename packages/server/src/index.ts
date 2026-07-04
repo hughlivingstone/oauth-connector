@@ -1,5 +1,6 @@
 export * from "./audit.service";
 export * from "./config";
+export * from "./envelope-key-provider";
 export * from "./github.provider";
 export * from "./google.provider";
 export * from "./linear.provider";

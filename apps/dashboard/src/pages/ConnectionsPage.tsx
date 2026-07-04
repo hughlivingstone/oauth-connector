@@ -5,7 +5,7 @@ import type { AdminConnection } from "../api/types";
 import { ErrorState, LoadingState } from "../components/States";
 import { Table } from "../components/Table";
 import { useToast } from "../components/Toast";
-import { Button, Chip, StatusBadge } from "../components/primitives";
+import { Button, Chip, PageHeader, StatusBadge } from "../components/primitives";
 import { useAuth } from "../context/AuthContext";
 import { useTenants } from "../context/TenantContext";
 import { formatDateTime } from "../lib/format";
@@ -73,7 +73,13 @@ export function ConnectionsPage() {
 
   return (
     <div className="page-stack">
-      <div className="page-toolbar">
+      <PageHeader
+        title="Connections"
+        description="Connected OAuth accounts across tenants, with status and token refresh health."
+        meta={<span className="result-count">{connections.length} shown</span>}
+      />
+
+      <section className="filter-panel" aria-label="Connection filters">
         <div className="filter-row">
           <label>
             <span>Tenant</span>
@@ -114,11 +120,10 @@ export function ConnectionsPage() {
           </label>
           <Button variant="secondary" onClick={() => void load()}>
             <RefreshCw size={15} aria-hidden="true" />
-            Apply
+            Apply filters
           </Button>
         </div>
-        <span className="muted-line">{connections.length} shown</span>
-      </div>
+      </section>
 
       <Table
         rows={connections}

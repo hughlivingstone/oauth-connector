@@ -6,14 +6,15 @@ import {
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
-  EncryptedSecretPayload,
-  decryptSecretValue,
-  encryptSecretValue,
-  normalizeAes256Key
+  EncryptedSecretEnvelopePayload,
+  EnvelopeKeyProvider,
+  decryptSecretValueEnvelope,
+  encryptSecretValueEnvelope
 } from "@oauth-vault/crypto";
 import { OAuthWebhookConfig, Prisma, WebhookDelivery } from "@prisma/client";
 import { createHmac, randomBytes, randomUUID } from "node:crypto";
 import { AuditService } from "./audit.service";
+import { createEnvelopeKeyProvider } from "./envelope-key-provider";
 import { PrismaService } from "./prisma.service";
 
 export const OAUTH_WEBHOOK_SIGNING_PURPOSE = "oauth_webhook_signing_secret";
@@ -91,7 +92,7 @@ type FetchLike = (
 
 @Injectable()
 export class OAuthWebhookService {
-  private readonly key: Buffer;
+  private readonly keyProvider: EnvelopeKeyProvider;
   private readonly fetchImpl: FetchLike;
 
   constructor(
@@ -102,7 +103,7 @@ export class OAuthWebhookService {
     @Inject(AuditService)
     private readonly audit: AuditService
   ) {
-    this.key = normalizeAes256Key(config.get<string>("TOKEN_ENCRYPTION_KEY"));
+    this.keyProvider = createEnvelopeKeyProvider(config);
     this.fetchImpl = globalThis.fetch as FetchLike;
   }
 
@@ -148,7 +149,7 @@ export class OAuthWebhookService {
 
     const id = randomUUID();
     const signingSecret = base64Url(randomBytes(32));
-    const encrypted = this.encryptSigningSecret(signingSecret, {
+    const encrypted = await this.encryptSigningSecret(signingSecret, {
       tenantId: input.tenantId,
       configId: id
     });
@@ -162,7 +163,15 @@ export class OAuthWebhookService {
         secretCiphertext: encrypted.ciphertext,
         secretNonce: encrypted.nonce,
         secretAuthTag: encrypted.authTag,
-        secretAad: encrypted.aad
+        secretAad: encrypted.aad,
+        secretEncryptionFormatVersion: encrypted.formatVersion,
+        secretKeyProvider: encrypted.encryptedDataKey.keyProvider,
+        secretKeyId: encrypted.encryptedDataKey.keyId,
+        secretKeyAlgorithm: encrypted.encryptedDataKey.keyAlgorithm,
+        secretEncryptedDataKey: encrypted.encryptedDataKey.ciphertext,
+        secretEncryptedDataKeyNonce: encrypted.encryptedDataKey.nonce,
+        secretEncryptedDataKeyAuthTag: encrypted.encryptedDataKey.authTag,
+        secretKeyAad: encrypted.encryptedDataKey.aad
       }
     });
     await this.audit.write({
@@ -187,7 +196,7 @@ export class OAuthWebhookService {
     }
 
     const signingSecret = base64Url(randomBytes(32));
-    const encrypted = this.encryptSigningSecret(signingSecret, {
+    const encrypted = await this.encryptSigningSecret(signingSecret, {
       tenantId: input.tenantId,
       configId: config.id
     });
@@ -198,7 +207,15 @@ export class OAuthWebhookService {
         secretCiphertext: encrypted.ciphertext,
         secretNonce: encrypted.nonce,
         secretAuthTag: encrypted.authTag,
-        secretAad: encrypted.aad
+        secretAad: encrypted.aad,
+        secretEncryptionFormatVersion: encrypted.formatVersion,
+        secretKeyProvider: encrypted.encryptedDataKey.keyProvider,
+        secretKeyId: encrypted.encryptedDataKey.keyId,
+        secretKeyAlgorithm: encrypted.encryptedDataKey.keyAlgorithm,
+        secretEncryptedDataKey: encrypted.encryptedDataKey.ciphertext,
+        secretEncryptedDataKeyNonce: encrypted.encryptedDataKey.nonce,
+        secretEncryptedDataKeyAuthTag: encrypted.encryptedDataKey.authTag,
+        secretKeyAad: encrypted.encryptedDataKey.aad
       }
     });
     await this.audit.write({
@@ -630,7 +647,7 @@ export class OAuthWebhookService {
   ): Promise<void> {
     const body = JSON.stringify(delivery.payload);
     const timestamp = Math.floor(Date.now() / 1000).toString();
-    const signingSecret = this.decryptSigningSecret(config);
+    const signingSecret = await this.decryptSigningSecret(config);
     const signature = signWebhookBody({
       eventId: delivery.id,
       timestamp,
@@ -663,24 +680,35 @@ export class OAuthWebhookService {
   private encryptSigningSecret(
     value: string,
     input: { tenantId: string; configId: string }
-  ): EncryptedSecretPayload {
-    return encryptSecretValue(value, this.key, {
+  ): Promise<EncryptedSecretEnvelopePayload> {
+    return encryptSecretValueEnvelope(value, this.keyProvider, {
       tenantId: input.tenantId,
       purpose: OAUTH_WEBHOOK_SIGNING_PURPOSE,
       subjectId: input.configId
     });
   }
 
-  private decryptSigningSecret(config: OAuthWebhookConfig): string {
-    return decryptSecretValue(
+  private decryptSigningSecret(config: OAuthWebhookConfig): Promise<string> {
+    return decryptSecretValueEnvelope(
       {
-        algorithm: config.secretAlgorithm as EncryptedSecretPayload["algorithm"],
+        algorithm: config.secretAlgorithm as EncryptedSecretEnvelopePayload["algorithm"],
         ciphertext: config.secretCiphertext,
         nonce: config.secretNonce,
         authTag: config.secretAuthTag,
-        aad: config.secretAad
+        aad: config.secretAad,
+        formatVersion:
+          config.secretEncryptionFormatVersion as EncryptedSecretEnvelopePayload["formatVersion"],
+        encryptedDataKey: {
+          keyProvider: config.secretKeyProvider,
+          keyId: config.secretKeyId,
+          keyAlgorithm: config.secretKeyAlgorithm,
+          ciphertext: config.secretEncryptedDataKey,
+          nonce: config.secretEncryptedDataKeyNonce ?? undefined,
+          authTag: config.secretEncryptedDataKeyAuthTag ?? undefined,
+          aad: config.secretKeyAad
+        }
       },
-      this.key,
+      this.keyProvider,
       {
         tenantId: config.tenantId,
         purpose: OAUTH_WEBHOOK_SIGNING_PURPOSE,
