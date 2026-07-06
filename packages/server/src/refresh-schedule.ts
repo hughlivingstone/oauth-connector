@@ -1,7 +1,12 @@
 export const BROKER_REFRESH_SKEW_MS = 2 * 60 * 1000;
+export const DEFAULT_TOKEN_REFRESH_LEAD_SECONDS = 15 * 60;
 
-export function computeRefreshAfter(expiresAt: Date): Date {
-  return new Date(Math.max(Date.now(), expiresAt.getTime() - 5 * 60 * 1000));
+export function computeRefreshAfter(
+  expiresAt: Date,
+  leadSeconds = DEFAULT_TOKEN_REFRESH_LEAD_SECONDS
+): Date {
+  const leadMs = Math.max(0, leadSeconds) * 1000;
+  return new Date(Math.max(Date.now(), expiresAt.getTime() - leadMs));
 }
 
 export function isNearExpiry(expiresAt?: Date | null): boolean {

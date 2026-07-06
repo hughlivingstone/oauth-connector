@@ -60,6 +60,7 @@ const envSchema = z.object({
   TOKEN_ENCRYPTION_PROVIDER: z.enum(["local-static"]).default("local-static"),
   TOKEN_ENCRYPTION_KEY_ID: optionalTrimmedString.default("local-static"),
   PORT: z.coerce.number().int().positive().default(3000),
+  TOKEN_REFRESH_LEAD_SECONDS: z.coerce.number().int().nonnegative().default(900),
   PG_BOSS_SCHEMA: z.string().min(1).default("pgboss"),
   WORKER_SCAN_INTERVAL_SECONDS: z.coerce.number().int().positive().default(60),
   WORKER_REFRESH_BATCH_SIZE: z.coerce.number().int().positive().default(100),

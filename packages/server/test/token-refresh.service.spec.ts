@@ -218,6 +218,7 @@ function createRefreshFixture(input: {
   const config = {
     get: vi.fn((key: string) => {
       const values: Record<string, number> = {
+        TOKEN_REFRESH_LEAD_SECONDS: 900,
         WORKER_REFRESH_RETRY_BASE_SECONDS: 60,
         WORKER_REFRESH_RETRY_MAX_SECONDS: 3600
       };

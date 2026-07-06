@@ -8,6 +8,7 @@ import {
 import { ConfigService } from "@nestjs/config";
 import {
   AuditService,
+  DEFAULT_TOKEN_REFRESH_LEAD_SECONDS,
   OAuthIntegrationRegistry,
   OAuthWebhookService,
   PrismaService,
@@ -265,7 +266,9 @@ export class OAuthService {
             status: "ACTIVE",
             scopeUpdateAvailable: false,
             expiresAt: token.expiresAt ?? null,
-            refreshAfter: token.expiresAt ? computeRefreshAfter(token.expiresAt) : null
+            refreshAfter: token.expiresAt
+              ? computeRefreshAfter(token.expiresAt, this.refreshLeadSeconds)
+              : null
           },
           update: {
             providerAccountId: identity.providerAccountId ?? oauthState.user.externalId,
@@ -276,7 +279,9 @@ export class OAuthService {
             reconnectRequiredAt: null,
             refreshFailureCount: 0,
             expiresAt: token.expiresAt ?? null,
-            refreshAfter: token.expiresAt ? computeRefreshAfter(token.expiresAt) : null
+            refreshAfter: token.expiresAt
+              ? computeRefreshAfter(token.expiresAt, this.refreshLeadSeconds)
+              : null
           }
         });
 
@@ -411,6 +416,13 @@ export class OAuthService {
       });
       throw error;
     }
+  }
+
+  private get refreshLeadSeconds(): number {
+    return (
+      this.config.get<number>("TOKEN_REFRESH_LEAD_SECONDS") ??
+      DEFAULT_TOKEN_REFRESH_LEAD_SECONDS
+    );
   }
 }
 

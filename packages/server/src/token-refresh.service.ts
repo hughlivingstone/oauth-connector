@@ -9,6 +9,7 @@ import {
 } from "./oauth-provider.registry";
 import { PrismaService } from "./prisma.service";
 import {
+  DEFAULT_TOKEN_REFRESH_LEAD_SECONDS,
   computeRefreshAfter,
   computeRetryRefreshAfter,
   isNearExpiry
@@ -135,7 +136,9 @@ export class TokenRefreshService {
             data: {
               grantedScopes,
               expiresAt: token.expiresAt ?? null,
-              refreshAfter: token.expiresAt ? computeRefreshAfter(token.expiresAt) : null,
+              refreshAfter: token.expiresAt
+                ? computeRefreshAfter(token.expiresAt, this.refreshLeadSeconds)
+                : null,
               lastRefreshAt: new Date(),
               reconnectRequiredAt: null,
               refreshFailureCount: 0,
@@ -291,6 +294,13 @@ export class TokenRefreshService {
         nextRetryAt: nextRetryAt.toISOString()
       }
     });
+  }
+
+  private get refreshLeadSeconds(): number {
+    return (
+      this.config.get<number>("TOKEN_REFRESH_LEAD_SECONDS") ??
+      DEFAULT_TOKEN_REFRESH_LEAD_SECONDS
+    );
   }
 }
 

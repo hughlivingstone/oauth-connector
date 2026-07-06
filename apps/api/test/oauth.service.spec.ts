@@ -397,6 +397,12 @@ function createOAuthFixture(input: {
     ...input.prismaOverrides
   };
   const config = {
+    get: vi.fn((key: string) => {
+      const values: Record<string, number> = {
+        TOKEN_REFRESH_LEAD_SECONDS: 900
+      };
+      return values[key];
+    }),
     getOrThrow: vi.fn((key: string) => {
       const values: Record<string, string> = {
         PUBLIC_API_URL: "https://api.example.com",
